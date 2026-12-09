@@ -42,6 +42,7 @@ jobs:
       - run: pnpm -r build
       - name: Authentication integration tests
         env:
+          PLATFORM_ADMIN_EMAILS: platform-admin@example.test
           JWT_ACCESS_SECRET: ci-only-test-secret-not-for-production-123456789
         run: |
           pnpm --filter @saas/api exec node dist/main.js > /tmp/api.log 2>&1 &

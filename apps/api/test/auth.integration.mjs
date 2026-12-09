@@ -7,12 +7,16 @@ async function call(path,body,token,tenant){const res=await fetch(base+path,{met
 try {
  const password='Test-password-'+randomUUID();
  const accounts=[];
- for(let i=0;i<2;i++){const email=randomUUID()+'@example.test';const reg=await call('/auth/register',{email,password,tenantName:'Test '+i});assert.equal(reg.status,201);assert.equal(reg.data.role,'OWNER');const login=await call('/auth/login',{email,password});assert.equal(login.status,201);const token=login.data.accessToken;assert.equal((await call('/tenants/summary',undefined,token,reg.data.tenantId)).status,403);await db.user.update({where:{email},data:{emailVerifiedAt:new Date()}});accounts.push({token,tenant:reg.data.tenantId,id:reg.data.id,email});}
+ for(let i=0;i<2;i++){const email=i===0?'platform-admin@example.test':randomUUID()+'@example.test';const reg=await call('/auth/register',{email,password,tenantName:'Test '+i});assert.equal(reg.status,201);assert.equal(reg.data.role,'OWNER');const login=await call('/auth/login',{email,password});assert.equal(login.status,201);const token=login.data.accessToken;assert.equal((await call('/tenants/summary',undefined,token,reg.data.tenantId)).status,403);await db.user.update({where:{email},data:{emailVerifiedAt:new Date()}});accounts.push({token,tenant:reg.data.tenantId,id:reg.data.id,email});}
  const [a,b]=accounts;
  assert.equal((await call('/tenants/summary',undefined,a.token,a.tenant)).status,200);
  assert.equal((await call('/tenants/summary',undefined,a.token,b.tenant)).status,403);
  assert.equal((await call('/tenants/members',undefined,a.token,b.tenant)).status,403);
  assert.equal((await call('/tenants/members/role',{userId:a.id,role:'MEMBER'},a.token,a.tenant)).status,400);
+ assert.equal((await call('/platform/tenants',undefined,b.token)).status,403);
+ const directory = await call('/platform/tenants',undefined,a.token);
+ assert.equal(directory.status,200);
+ assert.ok(directory.data.items.some(tenant => tenant.id===b.tenant));
  const issue = await call('/tenants/invitations', {email:b.email,role:'MANAGER'}, a.token, a.tenant);
  assert.equal(issue.status,201);
  const list = await call('/tenants/invitations',undefined,a.token,a.tenant);
