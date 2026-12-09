@@ -60,6 +60,7 @@ model Tenant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   members   Membership[]
+  shops     Shop[]
   invitations TenantInvitation[]
   devices   Device[]
   keywords  Keyword[]
@@ -227,4 +228,15 @@ model TenantInvitation {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   @@index([tenantId, email])
   @@index([expiresAt])
+}
+
+model Shop {
+  id         String    @id @default(cuid())
+  tenantId   String
+  name       String
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@index([tenantId, createdAt])
 }

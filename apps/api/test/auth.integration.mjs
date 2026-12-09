@@ -17,6 +17,17 @@ try {
  const directory = await call('/platform/tenants',undefined,a.token);
  assert.equal(directory.status,200);
  assert.ok(directory.data.items.some(tenant => tenant.id===b.tenant));
+ const shop = await call('/tenants/shops',{name:'First shop'},a.token,a.tenant);
+ assert.equal(shop.status,201);
+ assert.equal((await call('/tenants/shops',{name:'Second shop'},a.token,a.tenant)).status,201);
+ assert.equal((await call('/tenants/shops',undefined,a.token,a.tenant)).data.length,2);
+ assert.equal((await call('/tenants/shops',undefined,b.token,b.tenant)).data.length,0);
+ const shopPath = '/tenants/shops/'+shop.data.id;
+ assert.equal((await call(shopPath+'/rename',{name:'Other tenant'},b.token,b.tenant)).status,404);
+ assert.equal((await call(shopPath+'/rename',{name:'Renamed'},a.token,a.tenant)).status,201);
+ assert.equal((await call(shopPath+'/archive',{},b.token,b.tenant)).status,404);
+ assert.equal((await call(shopPath+'/archive',{},a.token,a.tenant)).status,201);
+ assert.equal((await call(shopPath+'/rename',{name:'Archived'},a.token,a.tenant)).status,404);
  const issue = await call('/tenants/invitations', {email:b.email,role:'MANAGER'}, a.token, a.tenant);
  assert.equal(issue.status,201);
  const list = await call('/tenants/invitations',undefined,a.token,a.tenant);

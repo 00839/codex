@@ -1,0 +1,65 @@
+import { useEffect, useState, type FormEvent } from 'react';
+
+type Shop = { id: string; name: string; archivedAt: string | null };
+type Call = (path: string, body?: object, auth?: string, tenant?: string) => Promise<any>;
+
+export function Shops({ tenant, role, call }: { tenant: string; role: string; call: Call }) {
+  const [shops, setShops] = useState<Shop[]>([]);
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState('');
+  const manage = role === 'OWNER' || role === 'ADMIN';
+  const path = '/tenants/shops';
+
+  async function refresh() {
+    setShops(await call(path, undefined, undefined, tenant));
+  }
+
+  useEffect(() => { refresh().catch(() => setStatus('无法加载店铺')); }, [tenant]);
+
+  async function change(endpoint: string, body: object) {
+    setBusy(true);
+    setStatus('');
+    try {
+      await call(endpoint, body, undefined, tenant);
+      setEditing('');
+      setStatus('店铺已更新');
+      await refresh().catch(() => setStatus('店铺已更新，列表刷新失败'));
+      return true;
+    } catch (error) {
+      setStatus(String(error));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>, endpoint: string) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (await change(endpoint, Object.fromEntries(new FormData(form)))) form.reset();
+  }
+
+  return <section>
+    <h2>店铺管理</h2>
+    <fieldset disabled={busy}>
+      {manage && <form onSubmit={event => void save(event, path)}>
+        <label>店铺名称<input name="name" required maxLength={100} /></label>
+        <button>添加店铺</button>
+      </form>}
+      <ul>{shops.map(shop => <li key={shop.id}>
+        {shop.name}{shop.archivedAt && '（已归档）'}
+        {manage && !shop.archivedAt && <>
+          {editing === shop.id ? <form onSubmit={event => void save(event, path + '/' + shop.id + '/rename')}>
+            <label>新名称<input name="name" defaultValue={shop.name} required maxLength={100} /></label>
+            <button>保存</button><button type="button" onClick={() => setEditing('')}>取消</button>
+          </form> : <button onClick={() => setEditing(shop.id)}>改名</button>}
+          <button onClick={() => {
+            if (window.confirm('归档店铺「' + shop.name + '」？')) void change(path + '/' + shop.id + '/archive', {});
+          }}>归档</button>
+        </>}
+      </li>)}</ul>
+    </fieldset>
+    <p role="status">{status}</p>
+  </section>;
+}
