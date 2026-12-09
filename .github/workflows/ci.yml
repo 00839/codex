@@ -38,6 +38,14 @@ jobs:
           name: initial-migration
           path: packages/database/prisma/migrations/
       - run: pnpm -r build
+      - name: Validate deployment configuration
+        env:
+          APP_URL: https://workbench.example.test
+          NEXT_PUBLIC_API_URL: https://api.example.test/api
+          JWT_ACCESS_SECRET: config-check-only-secret-not-for-production-123456
+          VERIFICATION_MAIL_WEBHOOK: https://mail.example.test/send
+          VERIFICATION_MAIL_KEY: config-check-only
+        run: docker compose -f compose.deploy.yml config --quiet
       - name: Workbench integration tests
         env:
           PLATFORM_ADMIN_EMAILS: platform-admin@example.test
