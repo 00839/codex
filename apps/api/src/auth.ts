@@ -62,6 +62,16 @@ export class TenantController {
  return {updated:true};
  });
  }
+ @Post('members/remove') async removeMember(@Headers('authorization') authorization:string,@Headers('x-tenant-id') tenantId:string,@Body() body:any){
+ const actor=await membership(authorization,tenantId,['OWNER']);
+ if(typeof body?.userId!=='string'||body.userId===actor.userId)throw new BadRequestException('Invalid member');
+ return db.$transaction(async tx=>{
+ const result=await tx.membership.deleteMany({where:{tenantId,userId:body.userId,role:{not:'OWNER'}}});
+ if(result.count!==1)throw new ForbiddenException();
+ await tx.auditLog.create({data:{tenantId,userId:actor.userId,action:'MEMBER_REMOVED',entity:'Membership',entityId:body.userId}});
+ return {removed:true};
+ });
+ }
  @Get('operations') async operations(@Headers('authorization') authorization:string,@Headers('x-tenant-id') tenantId:string){
  await membership(authorization,tenantId,['OWNER','ADMIN','MANAGER']);
  return db.workTask.findMany({where:{tenantId},take:50,orderBy:{createdAt:'desc'},select:{id:true,kind:true,status:true,createdAt:true}});
