@@ -4,6 +4,7 @@ type Shop = { id: string; name: string; archivedAt: string | null };
 type Call = (path: string, body?: object, auth?: string, tenant?: string) => Promise<any>;
 
 export function Shops({ tenant, role, call }: { tenant: string; role: string; call: Call }) {
+  const [plan, setPlan] = useState<{ effectivePlan: string; planExpiresAt: string | null } | null>(null);
   const [shops, setShops] = useState<Shop[]>([]);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
@@ -16,7 +17,12 @@ export function Shops({ tenant, role, call }: { tenant: string; role: string; ca
     setShops(await call(path, undefined, undefined, tenant));
   }
 
-  useEffect(() => { refresh().catch(() => setStatus('无法加载店铺')); }, [tenant]);
+  useEffect(() => {
+    Promise.all([
+      refresh(),
+      call('/tenants/plan', undefined, undefined, tenant).then(setPlan),
+    ]).catch(() => setStatus('无法加载店铺或套餐'));
+  }, [tenant]);
 
   async function change(endpoint: string, body: object) {
     setBusy(true);
@@ -57,6 +63,9 @@ export function Shops({ tenant, role, call }: { tenant: string; role: string; ca
 
   return <section>
     <h2>店铺管理</h2>
+    {plan && <p>当前套餐 {plan.effectivePlan === 'PRO' ? '专业版' : '免费版'}
+      {plan.effectivePlan === 'PRO' && plan.planExpiresAt && ' · 到期 ' + new Date(plan.planExpiresAt).toLocaleString()}
+    </p>}
     <fieldset disabled={busy}>
       {manage && <form onSubmit={event => void save(event, path)}>
         <label>店铺名称<input name="name" required maxLength={100} /></label>
