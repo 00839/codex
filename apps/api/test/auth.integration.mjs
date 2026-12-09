@@ -17,6 +17,15 @@ try {
  const directory = await call('/platform/tenants',undefined,a.token);
  assert.equal(directory.status,200);
  assert.ok(directory.data.items.some(tenant => tenant.id===b.tenant));
+ const planPath = '/platform/tenants/'+b.tenant+'/plan';
+ assert.equal((await call('/tenants/plan',undefined,b.token,b.tenant)).data.effectivePlan,'FREE');
+ const upgrade = {plan:'PRO',expiresAt:new Date(Date.now()+86400000).toISOString()};
+ assert.equal((await call(planPath,upgrade,b.token)).status,403);
+ assert.equal((await call(planPath,upgrade,a.token)).status,201);
+ assert.equal((await call('/tenants/plan',undefined,b.token,b.tenant)).data.effectivePlan,'PRO');
+ await db.tenant.update({where:{id:b.tenant},data:{planExpiresAt:new Date(0)}});
+ assert.equal((await call('/tenants/plan',undefined,b.token,b.tenant)).data.effectivePlan,'FREE');
+ assert.equal((await call('/tenants/plan',undefined,b.token,a.tenant)).status,403);
  const shop = await call('/tenants/shops',{name:'First shop'},a.token,a.tenant);
  assert.equal(shop.status,201);
  assert.equal((await call('/tenants/shops',{name:'Second shop'},a.token,a.tenant)).status,201);
