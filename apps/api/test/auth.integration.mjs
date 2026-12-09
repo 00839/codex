@@ -25,6 +25,8 @@ try {
  const shopPath = '/tenants/shops/'+shop.data.id;
  assert.equal((await call(shopPath+'/rename',{name:'Other tenant'},b.token,b.tenant)).status,404);
  assert.equal((await call(shopPath+'/rename',{name:'Renamed'},a.token,a.tenant)).status,201);
+ assert.equal((await call(shopPath+'/browser',{},b.token,b.tenant)).status,404);
+ assert.equal((await call(shopPath+'/browser',{},a.token,a.tenant)).status,503);
  assert.equal((await call(shopPath+'/archive',{},b.token,b.tenant)).status,404);
  assert.equal((await call(shopPath+'/archive',{},a.token,a.tenant)).status,201);
  assert.equal((await call(shopPath+'/rename',{name:'Archived'},a.token,a.tenant)).status,404);

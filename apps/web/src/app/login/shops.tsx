@@ -7,6 +7,7 @@ export function Shops({ tenant, role, call }: { tenant: string; role: string; ca
   const [shops, setShops] = useState<Shop[]>([]);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
+  const [launch, setLaunch] = useState<{ url: string; expiresAt: string; shopId: string } | null>(null);
   const [editing, setEditing] = useState('');
   const manage = role === 'OWNER' || role === 'ADMIN';
   const path = '/tenants/shops';
@@ -34,6 +35,20 @@ export function Shops({ tenant, role, call }: { tenant: string; role: string; ca
     }
   }
 
+  async function openBrowser(shopId: string) {
+    setBusy(true);
+    setLaunch(null);
+    setStatus('');
+    try {
+      const result = await call(path + '/' + shopId + '/browser', {}, undefined, tenant);
+      setLaunch({ url: result.launchUrl, expiresAt: result.expiresAt, shopId });
+    } catch (error) {
+      setStatus(String(error).includes('503') ? '云浏览器服务暂不可用' : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function save(event: FormEvent<HTMLFormElement>, endpoint: string) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -50,6 +65,10 @@ export function Shops({ tenant, role, call }: { tenant: string; role: string; ca
       <ul>{shops.map(shop => <li key={shop.id}>
         {shop.name}{shop.archivedAt && '（已归档）'}
         {manage && !shop.archivedAt && <>
+          <button onClick={() => void openBrowser(shop.id)}>申请云浏览器授权会话</button>
+          {launch?.shopId === shop.id && <a href={launch.url} target="_blank" rel="noopener noreferrer">
+            在新窗口授权（有效至 {new Date(launch.expiresAt).toLocaleTimeString()}）
+          </a>}
           {editing === shop.id ? <form onSubmit={event => void save(event, path + '/' + shop.id + '/rename')}>
             <label>新名称<input name="name" defaultValue={shop.name} required maxLength={100} /></label>
             <button>保存</button><button type="button" onClick={() => setEditing('')}>取消</button>
