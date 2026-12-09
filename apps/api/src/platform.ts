@@ -1,17 +1,16 @@
 import { Controller, ForbiddenException, Get, Headers, Query, BadRequestException } from '@nestjs/common';
-import { db, identity } from './auth';
+import { db, identity, isPlatformAdmin } from './auth';
 
 @Controller('platform')
 export class PlatformController {
   @Get('tenants')
   async tenants(@Headers('authorization') authorization: string, @Query('after') after?: string) {
     const id = await identity(authorization);
-    const accounts = (process.env.PLATFORM_ADMIN_EMAILS ?? '').split(',').map(email => email.trim().toLowerCase());
     const user = await db.user.findUnique({
       where: { id },
       select: { email: true, emailVerifiedAt: true },
     });
-    if (!user?.emailVerifiedAt || !accounts.includes(user.email)) throw new ForbiddenException();
+    if (!isPlatformAdmin(user)) throw new ForbiddenException();
     if (after !== undefined && (typeof after !== 'string' || after.length > 100)) {
       throw new BadRequestException('Invalid cursor');
     }

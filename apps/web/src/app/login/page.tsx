@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useState,FormEvent} from 'react';
 import { PlatformDirectory } from './platform';
+import { Reviews } from './reviews';
 import { Catalog } from './catalog';
 import { Shops } from './shops';
 import { Team } from './team';
@@ -8,6 +9,7 @@ const base=process.env.NEXT_PUBLIC_API_URL||'http://localhost:4000/api';
 export default function Login(){const [token,setToken]=useState('');const [status,setStatus]=useState('');const [profile,setProfile]=useState<any>(null);
 const [shopTenant,setShopTenant]=useState('');
 const [catalog,setCatalog]=useState('');
+const [reviews,setReviews]=useState('');
 const [team,setTeam]=useState('');
 const [invite,setInvite]=useState('');
 useEffect(()=>{setInvite(new URLSearchParams(window.location.hash.slice(1)).get('invite')??'');},[]);
@@ -18,4 +20,6 @@ async function call(path:string,body?:any,auth=token,tenant?:string){const res=a
 {catalog===m.tenantId&&profile.emailVerifiedAt&&<Catalog key={m.tenantId} tenant={m.tenantId} role={m.role} call={call}/>}
 {shopTenant===m.tenantId&&profile.emailVerifiedAt&&<Shops tenant={m.tenantId} role={m.role} call={call}/>}
 {profile.emailVerifiedAt&&['OWNER','ADMIN'].includes(m.role)&&<button onClick={()=>setTeam(team===m.tenantId?'':m.tenantId)}>{team===m.tenantId?'收起成员管理':'管理成员'}</button>}
-{team===m.tenantId&&profile.emailVerifiedAt&&['OWNER','ADMIN'].includes(m.role)&&<Team tenant={m.tenantId} role={m.role} call={call}/>}</div>)}{!profile?.emailVerifiedAt&&<><button onClick={async()=>{try{await call('/auth/request-verification',{});setStatus('验证邮件已请求发送');}catch{setStatus('邮件服务不可用');}}}>发送验证邮件</button><form onSubmit={verify}><input name="token" placeholder="邮件验证令牌" required/><button>验证</button></form></>}<PlatformDirectory call={call}/><button onClick={()=>{setToken('');setProfile(null);setStatus('已退出本页面');}}>退出</button></>}<p role="status">{status}</p><a href={invite?"/register#invite="+encodeURIComponent(invite):"/register"}>注册企业</a></article></main>}
+{profile.emailVerifiedAt&&m.role!=='MEMBER'&&<button onClick={()=>setReviews(reviews===m.tenantId?'':m.tenantId)}>{reviews===m.tenantId?'收起审核任务':'管理话术与审核任务'}</button>}
+{reviews===m.tenantId&&profile.emailVerifiedAt&&m.role!=='MEMBER'&&<Reviews key={m.tenantId} tenant={m.tenantId} role={m.role} call={call}/>}
+{team===m.tenantId&&profile.emailVerifiedAt&&['OWNER','ADMIN'].includes(m.role)&&<Team tenant={m.tenantId} role={m.role} call={call}/>}</div>)}{!profile?.emailVerifiedAt&&<><button onClick={async()=>{try{await call('/auth/request-verification',{});setStatus('验证邮件已请求发送');}catch{setStatus('邮件服务不可用');}}}>发送验证邮件</button><form onSubmit={verify}><input name="token" placeholder="邮件验证令牌" required/><button>验证</button></form></>}{profile?.platformAdmin&&<PlatformDirectory call={call}/>}<button onClick={()=>{setToken('');setProfile(null);setStatus('已退出本页面');}}>退出</button></>}<p role="status">{status}</p><a href={invite?"/register#invite="+encodeURIComponent(invite):"/register"}>注册企业</a></article></main>}
