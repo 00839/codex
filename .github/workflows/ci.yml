@@ -32,15 +32,13 @@ jobs:
       - run: pnpm --filter @saas/database exec prisma validate
         env:
           DATABASE_URL: postgresql://saas:saas_dev_password@localhost:5432/creator_saas?schema=public
-      - run: pnpm --filter @saas/database exec prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > /tmp/initial.sql
-      - run: mkdir -p packages/database/prisma/migrations/20261209000000_init && cp /tmp/initial.sql packages/database/prisma/migrations/20261209000000_init/migration.sql && printf 'provider = "postgresql"\n' > packages/database/prisma/migrations/migration_lock.toml
       - run: pnpm --filter @saas/database exec prisma migrate deploy
       - uses: actions/upload-artifact@v4
         with:
           name: initial-migration
           path: packages/database/prisma/migrations/
       - run: pnpm -r build
-      - name: Authentication integration tests
+      - name: Workbench integration tests
         env:
           PLATFORM_ADMIN_EMAILS: platform-admin@example.test
           JWT_ACCESS_SECRET: ci-only-test-secret-not-for-production-123456789
