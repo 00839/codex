@@ -1,0 +1,1 @@
+{"name":"@saas/web","version":"0.1.0","private":true,"scripts":{"dev":"next dev -p 3000","build":"next build","lint":"next lint"},"dependencies":{"next":"^15.1.4","react":"^19.0.0","react-dom":"^19.0.0"},"devDependencies":{"@types/node":"^22.10.5","@types/react":"^19.0.6","typescript":"^5.7.3"}}
