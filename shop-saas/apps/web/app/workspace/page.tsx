@@ -96,7 +96,7 @@ export default function WorkspacePage() {
 
   return <main className={styles.shell}>
     <header className={styles.header}>
-      <Link href="/">抖店运营工作台</Link>
+      <Link href="/demo">经营数据演示</Link>
       {account && <div>{account.email} <button disabled={pending} onClick={() => void run(async () => {
         await api("auth/logout", {});
         setAccount(null);
@@ -238,7 +238,7 @@ export default function WorkspacePage() {
           </form>
         </section>}
         <section className={styles.card}>
-          <h2>同步任务中心</h2>
+          <h2 id="sync">同步任务中心</h2>
           {selected && sync && <form onSubmit={event => submit(event, async data => {
             await api(shopPath + "/sync", { entityType: data.get("entityType") });
             setSpace(await api<Workspace>(path));
