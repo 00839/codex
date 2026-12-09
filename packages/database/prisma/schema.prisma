@@ -7,13 +7,51 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum TenantRole { OWNER ADMIN MANAGER MEMBER }
-enum DeviceStatus { PENDING ACTIVE PAUSED REVOKED }
-enum CreatorStatus { NEW REVIEWED CONTACTED REPLIED OPTED_OUT ARCHIVED }
-enum TaskStatus { QUEUED RUNNING SUCCEEDED FAILED CANCELLED }
-enum ScriptStatus { DRAFT APPROVED DISABLED }
-enum ConsentStatus { UNKNOWN GRANTED REVOKED }
-enum MessageStatus { DRAFT PENDING_APPROVAL APPROVED SENT FAILED CANCELLED }
+enum TenantRole {
+  OWNER
+  ADMIN
+  MANAGER
+  MEMBER
+}
+enum DeviceStatus {
+  PENDING
+  ACTIVE
+  PAUSED
+  REVOKED
+}
+enum CreatorStatus {
+  NEW
+  REVIEWED
+  CONTACTED
+  REPLIED
+  OPTED_OUT
+  ARCHIVED
+}
+enum TaskStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+enum ScriptStatus {
+  DRAFT
+  APPROVED
+  DISABLED
+}
+enum ConsentStatus {
+  UNKNOWN
+  GRANTED
+  REVOKED
+}
+enum MessageStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  SENT
+  FAILED
+  CANCELLED
+}
 
 model Tenant {
   id        String   @id @default(cuid())
