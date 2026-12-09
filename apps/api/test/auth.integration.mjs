@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { PrismaClient } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 const db=new PrismaClient();
 const base='http://localhost:4000/api';
 async function call(path,body,token,tenant){const res=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(tenant?{'x-tenant-id':tenant}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:res.status,data:await res.json(),headers:res.headers};}
@@ -159,6 +159,30 @@ try {
  assert.equal(revoked.status,201);
  assert.equal((await call('/tenants/invitations/revoke',{id:revoked.data.id},a.token,a.tenant)).status,201);
  assert.equal((await call('/auth/accept-invitation',{token:revoked.data.token},b.token)).status,403);
+ const checkout = await call('/tenants/billing/checkout',{},b.token,b.tenant);
+ assert.equal(checkout.status,201);
+ assert.equal(new URL(checkout.data.url).origin,'https://checkout.stripe.com');
+ assert.equal((await call('/tenants/billing/checkout',{},b.token,a.tenant)).status,403);
+ const portal = await call('/tenants/billing/portal',{},b.token,b.tenant);
+ assert.equal(new URL(portal.data.url).origin,'https://billing.stripe.com');
+ async function stripeEvent(type, valid = true) {
+   const body = JSON.stringify({type,data:{object:{customer:'cus_Test1'}}});
+   const timestamp = Math.floor(Date.now()/1000);
+   const signature = createHmac('sha256',valid?'whsec_workbench_fixture':'wrong').update(timestamp+'.'+body).digest('hex');
+   const response = await fetch(base+'/billing/stripe/webhook',{method:'POST',headers:{'Content-Type':'application/json','Stripe-Signature':'t='+timestamp+',v1='+signature},body});
+   return response.status;
+ }
+ assert.equal(await stripeEvent('invoice.paid',false),400);
+ assert.equal(await stripeEvent('checkout.session.completed'),200);
+ const initialPaid = (await call('/tenants/plan',undefined,b.token,b.tenant)).data;
+ assert.equal(initialPaid.effectivePlan,'PRO');
+ assert.equal(await stripeEvent('checkout.session.completed'),200);
+ assert.equal(await db.auditLog.count({where:{tenantId:b.tenant,action:'STRIPE_SUBSCRIPTION_RECONCILED'}}),1);
+ assert.equal(await stripeEvent('invoice.paid'),200);
+ const renewed = (await call('/tenants/plan',undefined,b.token,b.tenant)).data;
+ assert.ok(Date.parse(renewed.effectiveUntil)>Date.parse(initialPaid.effectiveUntil));
+ assert.equal(await stripeEvent('customer.subscription.deleted'),200);
+ assert.equal((await call('/tenants/plan',undefined,b.token,b.tenant)).data.effectivePlan,'FREE');
  const load = [];
  const started = performance.now();
  for(let batch=0;batch<8;batch++) {

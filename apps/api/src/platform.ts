@@ -1,4 +1,5 @@
 import { Controller, ForbiddenException, Get, Headers, Query, BadRequestException, Body, NotFoundException, Param, Post } from '@nestjs/common';
+import { billingConfigured } from './billing';
 import { db, identity, isPlatformAdmin, membership } from './auth';
 
 async function platformActor(authorization: string) {
@@ -11,8 +12,10 @@ async function platformActor(authorization: string) {
   return id;
 }
 
-function currentPlan(tenant: { plan: 'FREE' | 'PRO'; planExpiresAt: Date | null }) {
-  return tenant.plan === 'PRO' && tenant.planExpiresAt && tenant.planExpiresAt.getTime() > Date.now() ? 'PRO' : 'FREE';
+function currentPlan(tenant: { plan: 'FREE' | 'PRO'; planExpiresAt: Date | null; stripePaidUntil: Date | null }) {
+  const expiry = Math.max(tenant.plan === 'PRO' ? tenant.planExpiresAt?.getTime() ?? 0 : 0, tenant.stripePaidUntil?.getTime() ?? 0);
+  const active = expiry > Date.now();
+  return { effectivePlan: active ? 'PRO' : 'FREE', effectiveUntil: active ? new Date(expiry) : null };
 }
 
 @Controller('platform')
@@ -26,12 +29,12 @@ export class PlatformController {
 
     const tenants = await db.tenant.findMany({
       where: after ? { id: { gt: after } } : undefined,
-      select: { id: true, name: true, createdAt: true, plan: true, planExpiresAt: true, _count: { select: { members: true } } },
+      select: { id: true, name: true, createdAt: true, plan: true, planExpiresAt: true, stripePaidUntil: true, _count: { select: { members: true } } },
       orderBy: { id: 'asc' },
       take: 51,
     });
     const items = tenants.slice(0, 50);
-    return { items: items.map(tenant => ({ ...tenant, effectivePlan: currentPlan(tenant) })), next: tenants.length > 50 ? items[49].id : null };
+    return { items: items.map(tenant => ({ ...tenant, ...currentPlan(tenant) })), next: tenants.length > 50 ? items[49].id : null };
   }
 
   @Post('tenants/:id/plan')
@@ -63,7 +66,7 @@ export class MerchantPlanController {
   @Get('plan')
   async plan(@Headers('authorization') authorization: string, @Headers('x-tenant-id') tenantId: string) {
     await membership(authorization, tenantId, ['OWNER', 'ADMIN', 'MANAGER', 'MEMBER']);
-    const tenant = await db.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { plan: true, planExpiresAt: true } });
-    return { ...tenant, effectivePlan: currentPlan(tenant) };
+    const tenant = await db.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { plan: true, planExpiresAt: true, stripePaidUntil: true } });
+    return { ...currentPlan(tenant), billingAvailable: billingConfigured() };
   }
 }

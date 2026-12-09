@@ -15,6 +15,6 @@
 - 店铺达人导入使用商家本机浏览器。[浏览器执行与结果回写](docs/local-browser.md)
 - Windows 节点支持设备注册、心跳和吊销。[Windows 设备接入](apps/desktop-agent/README.md)
 
-商家在本机登录抖店并提交选定结果。Windows 客户端可领取分配到对应店铺和账号的审核任务，并回写操作人提交的结果。支付续费仍待接入。消息发送默认关闭。
+商家在本机登录抖店并提交选定结果。Windows 客户端可领取分配到对应店铺和账号的审核任务，并回写操作人提交的结果。订阅与续费通过可选的 Stripe Checkout 和账单门户接入。消息发送默认关闭。
 
 本地运行和验证步骤见[开发文档](docs/development.md)。云主机的容器部署配置见[部署文档](docs/deployment.md)。

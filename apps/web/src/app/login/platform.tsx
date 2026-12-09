@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 
-type Tenant = { effectivePlan: string; planExpiresAt: string | null; id: string; name: string; createdAt: string; _count: { members: number } };
+type Tenant = { effectivePlan: string; effectiveUntil: string | null; plan: string; planExpiresAt: string | null; id: string; name: string; createdAt: string; _count: { members: number } };
 type Page = { items: Tenant[]; next: string | null };
 
 export function PlatformDirectory({ call }: { call: (path: string, body?: object) => Promise<any> }) {
@@ -56,10 +56,10 @@ export function PlatformDirectory({ call }: { call: (path: string, body?: object
       {page.items.length === 0 && <p>暂无商家</p>}
       <ul>{page.items.map(tenant => <li key={tenant.id}>
         {tenant.name} · {tenant._count.members} 名成员 · {tenant.effectivePlan}
-        {tenant.effectivePlan === 'PRO' && tenant.planExpiresAt && '（到期 ' + new Date(tenant.planExpiresAt).toLocaleString() + '）'}
+        {tenant.effectivePlan === 'PRO' && tenant.effectiveUntil && '（到期 ' + new Date(tenant.effectiveUntil).toLocaleString() + '）'}
         <button disabled={busy} onClick={() => setEditing(editing === tenant.id ? '' : tenant.id)}>更改套餐</button>
         {editing === tenant.id && <form onSubmit={event => void save(event, tenant.id)}>
-          <label>套餐<select name="plan" defaultValue={tenant.effectivePlan}><option value="FREE">免费版</option><option value="PRO">专业版</option></select></label>
+          <label>套餐<select name="plan" defaultValue={tenant.plan}><option value="FREE">免费版</option><option value="PRO">专业版</option></select></label>
           <label>专业版到期<input type="datetime-local" name="expiresAt" /></label>
           <button disabled={busy}>保存套餐</button>
         </form>}

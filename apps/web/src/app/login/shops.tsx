@@ -4,7 +4,7 @@ type Shop = { id: string; name: string; archivedAt: string | null };
 type Call = (path: string, body?: object, auth?: string, tenant?: string) => Promise<any>;
 
 export function Shops({ tenant, role, call }: { tenant: string; role: string; call: Call }) {
-  const [plan, setPlan] = useState<{ effectivePlan: string; planExpiresAt: string | null } | null>(null);
+  const [plan, setPlan] = useState<{ effectivePlan: string; effectiveUntil: string | null; billingAvailable: boolean } | null>(null);
   const [shops, setShops] = useState<Shop[]>([]);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
@@ -65,6 +65,18 @@ export function Shops({ tenant, role, call }: { tenant: string; role: string; ca
     }
   }
 
+  async function openBilling(action: 'checkout' | 'portal') {
+    setBusy(true);
+    setStatus('');
+    try {
+      const { url } = await call('/tenants/billing/' + action, {}, undefined, tenant);
+      window.location.assign(url);
+    } catch (error) {
+      setStatus(String(error).includes('409') ? '请从订阅管理查看当前套餐或账单' : String(error));
+      setBusy(false);
+    }
+  }
+
   async function save(event: FormEvent<HTMLFormElement>, endpoint: string) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -74,8 +86,12 @@ export function Shops({ tenant, role, call }: { tenant: string; role: string; ca
   return <section>
     <h2>店铺管理</h2>
     {plan && <p>当前套餐 {plan.effectivePlan === 'PRO' ? '专业版' : '免费版'}
-      {plan.effectivePlan === 'PRO' && plan.planExpiresAt && ' · 到期 ' + new Date(plan.planExpiresAt).toLocaleString()}
+      {plan.effectivePlan === 'PRO' && plan.effectiveUntil && ' · 到期 ' + new Date(plan.effectiveUntil).toLocaleString()}
     </p>}
+    {role === 'OWNER' && plan?.billingAvailable && <>
+      <button disabled={busy} onClick={() => void openBilling('checkout')}>订阅专业版</button>
+      <button disabled={busy} onClick={() => void openBilling('portal')}>管理订阅和账单</button>
+    </>}
     <fieldset disabled={busy}>
       {manage && <form onSubmit={event => void save(event, path)}>
         <label>店铺名称<input name="name" required maxLength={100} /></label>

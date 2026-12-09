@@ -66,6 +66,9 @@ model Tenant {
   updatedAt DateTime @updatedAt
   plan      MerchantPlan @default(FREE)
   planExpiresAt DateTime?
+  stripeCustomerId String? @unique
+  stripeSubscriptionId String?
+  stripePaidUntil DateTime?
   members   Membership[]
   shops     Shop[]
   invitations TenantInvitation[]

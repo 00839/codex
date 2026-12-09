@@ -35,3 +35,5 @@ globalThis.fetch = (resource, init) => {
   }
   throw new Error('Unknown test provider route');
 };
+
+require("./billing.fixture.cjs");
