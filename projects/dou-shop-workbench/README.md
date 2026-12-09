@@ -21,6 +21,8 @@ pnpm db:migrate
 pnpm dev
 ```
 
+运行 `node tests/smoke.mjs` 可检查注册、登录、店铺租户隔离和任务待授权状态；需要先启动 PostgreSQL 与 API。仓库的独立 CI 工作流执行相同检查。
+
 分别访问 `http://localhost:3000` 和 `http://localhost:3001/health`。可在 `/login` 注册，创建租户及第一个 OWNER 账号。API 使用 HttpOnly Cookie；生产环境必须配置 HTTPS、独立数据库应用角色、限流、邮件验证、CSRF 防护、日志与备份后再公开部署。
 
 `pnpm dev` 也会启动同步 Worker 骨架。当前 API 创建的任务状态保持 `AWAITING_AUTHORIZATION`，不会自动入队，也不会采集任何抖店数据。

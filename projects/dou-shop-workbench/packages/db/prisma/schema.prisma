@@ -1,5 +1,10 @@
-generator client { provider = "prisma-client-js" }
-datasource db { provider = "postgresql" url = env("DATABASE_URL") }
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
 
 model User {
   id String @id @default(uuid()) @db.Uuid
@@ -27,7 +32,12 @@ model TenantMember {
   @@id([tenantId,userId])
   @@map("tenant_members")
 }
-enum MemberRole { OWNER ADMIN STAFF VIEWER }
+enum MemberRole {
+  OWNER
+  ADMIN
+  STAFF
+  VIEWER
+}
 model Shop {
   id String @id @default(uuid()) @db.Uuid
   tenantId String @map("tenant_id") @db.Uuid

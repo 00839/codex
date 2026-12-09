@@ -1,0 +1,44 @@
+name: Dou Shop workbench
+on:
+  push:
+    branches: [feat/dou-shop-workbench-phase1]
+    paths: ['projects/dou-shop-workbench/**', '.github/workflows/dou-shop.yml']
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: workbench
+          POSTGRES_PASSWORD: workbench
+          POSTGRES_DB: workbench
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U workbench" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: projects/dou-shop-workbench
+    env:
+      DATABASE_URL: postgresql://workbench:workbench@localhost:5432/workbench?schema=public
+      JWT_SECRET: ci-only-secret-at-least-32-characters-long
+      WEB_ORIGIN: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: pnpm db:migrate
+      - run: pnpm typecheck
+      - run: pnpm build
+      - name: API smoke test
+        run: |
+          node apps/api/dist/main.js &
+          for i in $(seq 1 30); do curl -fsS http://localhost:3001/health && break || sleep 1; done
+          node tests/smoke.mjs
