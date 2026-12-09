@@ -1,15 +1,18 @@
 # 抖音达人智能拓客 SaaS
 
-云端多租户工作台 + Windows 桌面执行节点。
+云端多租户工作台和 Windows 设备接入。Web 使用 Next.js，API 使用 NestJS，数据库使用 PostgreSQL。
 
-## 第一版
+## 工作台入口
 
-Next.js Web、NestJS API、PostgreSQL、Redis/BullMQ、Electron 客户端。
+商家可以公开注册企业，验证邮箱后登录工作台。企业所有者可管理成员角色和移除成员。所有者及管理员可生成受邀邮箱专用链接、添加店铺、改名和归档。平台商家目录仅对部署时配置且已验证邮箱的平台账号开放。
 
-公开注册、租户隔离、设备管理、关键词、达人管理、话术审核、任务与审计。
+## 集成配置
 
-## 安全边界
+- 邮箱验证依赖 `VERIFICATION_MAIL_WEBHOOK` 和 `VERIFICATION_MAIL_KEY`。企业邀请由管理员复制链接转发，受邀人使用匹配的已验证邮箱接受。
+- 平台后台通过 `PLATFORM_ADMIN_EMAILS` 配置授权邮箱。
+- 店铺云浏览器授权入口依赖服务商配置。[云浏览器授权服务](docs/browser-provider.md)
+- Windows 节点支持设备注册、心跳和吊销。[Windows 设备接入](apps/desktop-agent/README.md)
 
-仅接入官方批准的授权能力。未经授权的数据采集与批量陌生私信不在实现范围内。消息发送默认关闭，需验证授权及人工审核。禁止上传浏览器 Cookie 和账号密码。密钥仅存服务端。
+真实浏览器同步、抖店官方 API、多账号任务执行及部署仍待集成。消息发送默认关闭。
 
-当前为初始化阶段，尚未部署或验证构建。
+本地运行和验证步骤见[开发文档](docs/development.md)。
