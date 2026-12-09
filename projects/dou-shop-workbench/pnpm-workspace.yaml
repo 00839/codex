@@ -6,6 +6,7 @@ onlyBuiltDependencies:
   - '@prisma/client'
   - '@prisma/engines'
   - esbuild
+  - msgpackr-extract
   - prisma
 allowBuilds:
   '@nestjs/core': set this to true or false
@@ -14,3 +15,4 @@ allowBuilds:
   esbuild: set this to true or false
   msgpackr-extract: set this to true or false
   prisma: set this to true or false
+
