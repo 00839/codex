@@ -2,13 +2,19 @@ import { useEffect, useState, type FormEvent } from 'react';
 
 type Script = { id: string; title: string; body: string; status: string };
 type Creator = { id: string; nickname: string };
-type Review = { id: string; status: string; payload: { creatorId: string; scriptId: string; dueAt: string }; result: { note: string } | null };
+type Device = { id: string; name: string; status: string };
+type Shop = { id: string; name: string; archivedAt: string | null };
+type Review = { deviceId: string | null; id: string; status: string; payload: { accountLabel?: string; creatorId: string; scriptId: string; dueAt: string }; result: { note: string } | null };
 type Call = (path: string, body?: object, auth?: string, tenant?: string) => Promise<any>;
 
 export function Reviews({ tenant, role, call }: { tenant: string; role: string; call: Call }) {
   const [scripts, setScripts] = useState<Script[]>([]);
   const [creators, setCreators] = useState<Creator[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [shops, setShops] = useState<Shop[]>([]);
+  const [assigned, setAssigned] = useState('');
+  const [credential, setCredential] = useState('');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const canApprove = role === 'OWNER' || role === 'ADMIN';
@@ -20,6 +26,14 @@ export function Reviews({ tenant, role, call }: { tenant: string; role: string; 
     setScripts(nextScripts);
     setCreators(nextCreators);
     setReviews(nextReviews);
+    if (canApprove) {
+      const [nextDevices, nextShops] = await Promise.all([
+        call('/tenants/devices', undefined, undefined, tenant),
+        call('/tenants/shops', undefined, undefined, tenant),
+      ]);
+      setDevices(nextDevices);
+      setShops(nextShops);
+    }
   }
 
   useEffect(() => { refresh().catch(() => setStatus('无法加载话术和审核任务')); }, [tenant]);
@@ -28,7 +42,8 @@ export function Reviews({ tenant, role, call }: { tenant: string; role: string; 
     setBusy(true);
     setStatus('');
     try {
-      await call(path, body, undefined, tenant);
+      const result = await call(path, body, undefined, tenant);
+      if (typeof result.credential === 'string') setCredential(result.credential);
       setStatus('已保存');
       await refresh().catch(() => setStatus('已保存，列表刷新失败'));
       return true;
@@ -45,7 +60,10 @@ export function Reviews({ tenant, role, call }: { tenant: string; role: string; 
     const form = event.currentTarget;
     const data = Object.fromEntries(new FormData(form));
     if (typeof data.dueAt === 'string') data.dueAt = new Date(data.dueAt).toISOString();
-    if (await change(path, data)) form.reset();
+    if (await change(path, data)) {
+      form.reset();
+      if (path === '/tenants/reviews') setAssigned('');
+    }
   }
 
   const approved = scripts.filter(script => script.status === 'APPROVED');
@@ -63,6 +81,24 @@ export function Reviews({ tenant, role, call }: { tenant: string; role: string; 
         {canApprove && script.status === 'DRAFT' &&
           <button onClick={() => void change('/tenants/scripts/' + script.id + '/approve', {})}>批准模板</button>}
       </li>)}</ul>
+      {canApprove && <section>
+        <h2>Windows 执行电脑</h2>
+        <form onSubmit={event => void save(event, '/tenants/devices')}>
+          <label>设备名称<input name="name" required maxLength={100} /></label>
+          <button>登记设备</button>
+        </form>
+        {credential && <label>设备凭据（请复制到对应电脑）<input readOnly value={credential} onFocus={event => event.target.select()} /></label>}
+        <ul>{devices.map(device => <li key={device.id}>
+          {device.name} · {device.status}
+          {device.status !== 'REVOKED' && <button onClick={() => {
+            if (window.confirm('撤销此设备并将待办任务退回工作台？')) {
+              setCredential('');
+              if (assigned === device.id) setAssigned('');
+              void change('/tenants/devices/' + device.id + '/revoke', {});
+            }
+          }}>撤销设备</button>}
+        </li>)}</ul>
+      </section>}
       <h2>人工审核任务</h2>
       <form onSubmit={event => void save(event, '/tenants/reviews')}>
         <label>达人<select name="creatorId" required>
@@ -72,11 +108,24 @@ export function Reviews({ tenant, role, call }: { tenant: string; role: string; 
           <option value="">选择模板</option>{approved.map(script => <option key={script.id} value={script.id}>{script.title}</option>)}
         </select></label>
         <label>截止时间<input type="datetime-local" name="dueAt" required /></label>
+        {canApprove && <label>执行位置<select name="deviceId" value={assigned} onChange={event => setAssigned(event.target.value)}>
+          <option value="">当前工作台</option>
+          {devices.filter(device => ['PENDING', 'ACTIVE'].includes(device.status)).map(device => <option key={device.id} value={device.id}>{device.name}</option>)}
+        </select></label>}
+        {assigned && <>
+          <label>目标店铺<select name="shopId" required defaultValue="">
+            <option value="">选择店铺</option>
+            {shops.filter(shop => !shop.archivedAt).map(shop => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
+          </select></label>
+          <label>浏览器账号标记<input name="accountLabel" required maxLength={100} placeholder="例如 运营一组 Chrome 配置" /></label>
+        </>}
         <button>创建审核任务</button>
       </form>
       <ul>{reviews.map(review => <li key={review.id}>
-        <p>{creators.find(creator => creator.id === review.payload.creatorId)?.nickname ?? review.payload.creatorId} · {new Date(review.payload.dueAt).toLocaleString()} · {review.status}</p>
-        {review.status === 'QUEUED' && <form onSubmit={event => void save(event, '/tenants/reviews/' + review.id + '/complete')}>
+        <p>{creators.find(creator => creator.id === review.payload.creatorId)?.nickname ?? review.payload.creatorId} · {new Date(review.payload.dueAt).toLocaleString()} · {review.status}
+          {review.deviceId && ' · ' + (devices.find(device => device.id === review.deviceId)?.name ?? 'Windows 执行电脑')}
+          {review.payload.accountLabel && ' · ' + review.payload.accountLabel}</p>
+        {review.status === 'QUEUED' && !review.deviceId && <form onSubmit={event => void save(event, '/tenants/reviews/' + review.id + '/complete')}>
           <label>审核结果<textarea name="note" required maxLength={2000} /></label>
           <button>完成审核</button>
         </form>}

@@ -18,3 +18,13 @@ Desktop packaging and enrollment API are not implemented yet.
 ```
 
 移除 `-Once` 后脚本持续发送心跳。管理员可以在 `POST /api/tenants/devices/:id/revoke` 吊销设备凭据。当前脚本负责登记后的设备在线状态，多账号任务执行和结果回写尚未接入。
+
+## 本机浏览器审核任务
+
+在工作台的“话术与审核任务”登记每台 Windows 电脑，并将各自的设备凭据交给对应操作员。新建审核任务时可指定电脑、店铺和浏览器账号标记。操作员在本机浏览器中确认相应账号和店铺，再审核并输入结果。
+
+```powershell
+.\review-agent.ps1 -ApiRoot https://api.example.com/api
+```
+
+客户端每次只领取一个任务。默认保留 30 分钟，超时后该设备可重新领取。同一次提交可以安全重试。设备被撤销后，未完成的任务退回工作台。抖店会话和登录凭据保存在各自的浏览器配置文件。

@@ -59,3 +59,17 @@ jobs:
             sleep 1
           done
           pnpm --filter @saas/api exec node test/auth.integration.mjs
+
+  windows-agent:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse Windows agent scripts
+        shell: pwsh
+        run: |
+          Get-ChildItem apps/desktop-agent/*.ps1 | ForEach-Object {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$parseErrors) | Out-Null
+            if ($parseErrors) { throw ($parseErrors | Out-String) }
+          }
