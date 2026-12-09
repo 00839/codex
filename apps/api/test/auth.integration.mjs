@@ -7,11 +7,37 @@ async function call(path,body,token,tenant){const res=await fetch(base+path,{met
 try {
  const password='Test-password-'+randomUUID();
  const accounts=[];
- for(let i=0;i<2;i++){const email=randomUUID()+'@example.test';const reg=await call('/auth/register',{email,password,tenantName:'Test '+i});assert.equal(reg.status,201);assert.equal(reg.data.role,'OWNER');const login=await call('/auth/login',{email,password});assert.equal(login.status,201);const token=login.data.accessToken;assert.equal((await call('/tenants/summary',undefined,token,reg.data.tenantId)).status,403);await db.user.update({where:{email},data:{emailVerifiedAt:new Date()}});accounts.push({token,tenant:reg.data.tenantId,id:reg.data.id});}
+ for(let i=0;i<2;i++){const email=randomUUID()+'@example.test';const reg=await call('/auth/register',{email,password,tenantName:'Test '+i});assert.equal(reg.status,201);assert.equal(reg.data.role,'OWNER');const login=await call('/auth/login',{email,password});assert.equal(login.status,201);const token=login.data.accessToken;assert.equal((await call('/tenants/summary',undefined,token,reg.data.tenantId)).status,403);await db.user.update({where:{email},data:{emailVerifiedAt:new Date()}});accounts.push({token,tenant:reg.data.tenantId,id:reg.data.id,email});}
  const [a,b]=accounts;
  assert.equal((await call('/tenants/summary',undefined,a.token,a.tenant)).status,200);
  assert.equal((await call('/tenants/summary',undefined,a.token,b.tenant)).status,403);
  assert.equal((await call('/tenants/members',undefined,a.token,b.tenant)).status,403);
  assert.equal((await call('/tenants/members/role',{userId:a.id,role:'MEMBER'},a.token,a.tenant)).status,400);
+ const issue = await call('/tenants/invitations', {email:b.email,role:'MANAGER'}, a.token, a.tenant);
+ assert.equal(issue.status,201);
+ const list = await call('/tenants/invitations',undefined,a.token,a.tenant);
+ assert.equal(list.status,200);
+ assert.equal(list.data[0].email,b.email);
+ assert.equal(list.data[0].token,undefined);
+ assert.equal(list.data[0].tokenHash,undefined);
+ assert.equal((await call('/tenants/invitations/revoke',{id:issue.data.id},b.token,b.tenant)).status,400);
+ assert.equal((await call('/auth/accept-invitation',{token:issue.data.token},a.token)).status,403);
+ const results = await Promise.all([
+   call('/auth/accept-invitation',{token:issue.data.token},b.token),
+   call('/auth/accept-invitation',{token:issue.data.token},b.token),
+ ]);
+ assert.equal(results.filter(result => result.status===201).length,1);
+ assert.ok(results.every(result => [201,400,403].includes(result.status)));
+ assert.equal((await call('/tenants/summary',undefined,b.token,a.tenant)).data.role,'MANAGER');
+ assert.equal((await call('/tenants/members',undefined,b.token,a.tenant)).status,403);
+ assert.equal((await call('/tenants/members/role',{userId:b.id,role:'ADMIN'},a.token,a.tenant)).status,201);
+ assert.equal((await call('/tenants/members',undefined,b.token,a.tenant)).status,200);
+ assert.equal((await call('/tenants/invitations',{email:'third@example.test',role:'ADMIN'},b.token,a.tenant)).status,400);
+ assert.equal((await call('/tenants/members/remove',{userId:b.id},a.token,a.tenant)).status,201);
+ assert.equal((await call('/tenants/summary',undefined,b.token,a.tenant)).status,403);
+ const revoked = await call('/tenants/invitations',{email:b.email,role:'MEMBER'},a.token,a.tenant);
+ assert.equal(revoked.status,201);
+ assert.equal((await call('/tenants/invitations/revoke',{id:revoked.data.id},a.token,a.tenant)).status,201);
+ assert.equal((await call('/auth/accept-invitation',{token:revoked.data.token},b.token)).status,403);
  console.log('Authentication and tenant isolation checks passed');
 }finally{await db.$disconnect();}
