@@ -45,7 +45,9 @@ jobs:
           JWT_ACCESS_SECRET: config-check-only-secret-not-for-production-123456
           VERIFICATION_MAIL_WEBHOOK: https://mail.example.test/send
           VERIFICATION_MAIL_KEY: config-check-only
-        run: docker compose -f compose.deploy.yml config --quiet
+        run: |
+          docker compose -f compose.deploy.yml config --quiet
+          VERIFICATION_MAIL_KEY=ci-only docker compose -f compose.local.yml config --quiet
       - name: Workbench integration tests
         env:
           PLATFORM_ADMIN_EMAILS: platform-admin@example.test
@@ -67,7 +69,7 @@ jobs:
       - name: Parse Windows agent scripts
         shell: pwsh
         run: |
-          Get-ChildItem apps/desktop-agent/*.ps1 | ForEach-Object {
+          Get-ChildItem apps/desktop-agent/*.ps1, scripts/*.ps1 | ForEach-Object {
             $tokens = $null
             $parseErrors = $null
             [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$parseErrors) | Out-Null
