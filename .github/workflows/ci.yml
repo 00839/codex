@@ -51,7 +51,7 @@ jobs:
           PLATFORM_ADMIN_EMAILS: platform-admin@example.test
           JWT_ACCESS_SECRET: ci-only-test-secret-not-for-production-123456789
         run: |
-          pnpm --filter @saas/api exec node dist/main.js > /tmp/api.log 2>&1 &
+          pnpm --filter @saas/api exec node --require ./test/browser-provider.fixture.cjs dist/main.js > /tmp/api.log 2>&1 &
           API_PID=$!
           trap 'kill "$API_PID" 2>/dev/null || true; cat /tmp/api.log' EXIT
           for i in $(seq 1 30); do

@@ -8,7 +8,7 @@ export function Shops({ tenant, role, call }: { tenant: string; role: string; ca
   const [shops, setShops] = useState<Shop[]>([]);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
-  const [launch, setLaunch] = useState<{ url: string; expiresAt: string; shopId: string } | null>(null);
+  const [launch, setLaunch] = useState<{ url: string; expiresAt: string; shopId: string; sessionId: string } | null>(null);
   const [editing, setEditing] = useState('');
   const manage = role === 'OWNER' || role === 'ADMIN';
   const path = '/tenants/shops';
@@ -47,9 +47,22 @@ export function Shops({ tenant, role, call }: { tenant: string; role: string; ca
     setStatus('');
     try {
       const result = await call(path + '/' + shopId + '/browser', {}, undefined, tenant);
-      setLaunch({ url: result.launchUrl, expiresAt: result.expiresAt, shopId });
+      setLaunch({ url: result.launchUrl, expiresAt: result.expiresAt, sessionId: result.sessionId, shopId });
     } catch (error) {
       setStatus(String(error).includes('503') ? '云浏览器服务暂不可用' : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function syncCreators(shopId: string, sessionId: string) {
+    setBusy(true);
+    setStatus('');
+    try {
+      const result = await call(path + '/' + shopId + '/browser/sync', { sessionId }, undefined, tenant);
+      setStatus('已导入 ' + result.imported + ' 位新达人');
+    } catch (error) {
+      setStatus(String(error).includes('403') ? '请先在云浏览器完成当前店铺授权' : String(error));
     } finally {
       setBusy(false);
     }
@@ -75,9 +88,12 @@ export function Shops({ tenant, role, call }: { tenant: string; role: string; ca
         {shop.name}{shop.archivedAt && '（已归档）'}
         {manage && !shop.archivedAt && <>
           <button onClick={() => void openBrowser(shop.id)}>申请云浏览器授权会话</button>
-          {launch?.shopId === shop.id && <a href={launch.url} target="_blank" rel="noopener noreferrer">
+          {launch?.shopId === shop.id && <>
+          <a href={launch.url} target="_blank" rel="noopener noreferrer">
             在新窗口授权（有效至 {new Date(launch.expiresAt).toLocaleTimeString()}）
-          </a>}
+          </a>
+          <button onClick={() => void syncCreators(shop.id, launch.sessionId)}>同步已授权达人</button>
+          </>}
           {editing === shop.id ? <form onSubmit={event => void save(event, path + '/' + shop.id + '/rename')}>
             <label>新名称<input name="name" defaultValue={shop.name} required maxLength={100} /></label>
             <button>保存</button><button type="button" onClick={() => setEditing('')}>取消</button>
