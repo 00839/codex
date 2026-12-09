@@ -15,3 +15,7 @@
 ## 本地接口测试
 
 构建 API 后，在工作区运行 `pnpm --filter @shop-saas/api test:browser-provider`。测试使用模拟提供方，覆盖固定端点、请求认证、同源启动链接和提供方错误。
+
+## 商品管理页面解析
+
+商品解析器接收只读的可见单元格文本。首批字段有商品 ID、可见标题及截断标记、售卖状态、人民币价格区间、总库存、总销量和质量分。运行 `pnpm --filter @shop-saas/browser-worker exec tsc` 后，可在 worker 目录运行 `node --test test/product-list.test.cjs`。测试使用脱敏样例。实际页面的 DOM 定位、权限校验及同步入库需要在获准环境验证。
