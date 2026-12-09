@@ -1,0 +1,1 @@
+export default function Register(){return <main className="shell"><article className="card" style={{maxWidth:480,margin:"60px auto"}}><h1>创建工作空间</h1><p className="muted">注册 API 尚未接通。此页面为界面占位，暂不收集密码或个人信息。</p><p>正式上线前将加入邮箱验证、密码哈希、速率限制、CSRF 防护及事务式租户创建。</p><a href="/">返回工作台</a></article></main>}
