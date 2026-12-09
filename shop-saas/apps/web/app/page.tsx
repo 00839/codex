@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   LayoutDashboard, Store, Package, ShoppingCart, RotateCcw, Warehouse,
   Wallet, Truck, Users, BrainCircuit, RefreshCw, Settings, Search, Bell,
@@ -57,7 +58,7 @@ export default function Home() {
       </header>
       <div className="content">
         <div className="page-heading"><div><div className="eyebrow">SHOP OPERATIONS · WORKSPACE</div><h1>抖店全链路运营工作台</h1><p>经营数据 · 商品交易 · 库存协同 · 团队增长</p></div><div className="range"><CalendarDays size={17}/><select value={range} onChange={e=>setRange(e.target.value)}><option>近7日</option><option>近30日</option><option>本月</option></select><ChevronDown size={15}/></div></div>
-        <div className="demo-banner"><span><AlertCircle size={16}/> 当前为演示工作空间，所有数据均为模拟数据，尚未连接真实抖店。</span><span className="demo-dot">DEMO</span></div>
+        <div className="demo-banner"><span><AlertCircle size={16}/> 当前为演示工作空间，所有数据均为模拟数据，尚未连接真实抖店。</span><Link href="/workspace" className="demo-dot">进入商家工作空间</Link></div>
         <div className="stat-grid">{stats.map((s) => <article className="stat-card" key={s.label}><div className="stat-top"><span>{s.label}</span><span className={"stat-icon "+s.tone}><s.icon size={18}/></span></div><strong>{s.value}</strong><div className="stat-bottom"><span>{s.delta}</span><Sparkline color={s.tone==="orange"?"#f59e0b":s.tone==="blue"?"#3b82f6":s.tone==="purple"?"#8b5cf6":"#10b981"}/></div></article>)}</div>
         <div className="grid-two">
           <section className="panel"><div className="panel-head"><div><h2>订单全流程</h2><p>各状态订单分布 · 示例统计</p></div><button className="more"><MoreHorizontal/></button></div><div className="stage-grid">{stages.map(([name,num,tone],i)=><div className={"stage "+tone} key={name}><span className="stage-index">{i+1}</span><b>{name}</b><strong>{num}</strong><small>笔订单</small></div>)}</div></section>

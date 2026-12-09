@@ -2,7 +2,18 @@
   "name": "@shop-saas/browser-worker",
   "private": true,
   "version": "0.1.0",
-  "scripts": { "dev": "tsx src/index.ts" },
-  "dependencies": { "bullmq": "^5.34.3", "ioredis": "^5.4.2", "playwright": "^1.49.1" },
-  "devDependencies": { "tsx": "^4.19.2", "typescript": "^5.7.3", "@types/node": "^22.10.5" }
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "bullmq": "^5.34.3",
+    "ioredis": "^5.4.2",
+    "playwright": "^1.49.1"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "@types/node": "^22.10.5"
+  }
 }
