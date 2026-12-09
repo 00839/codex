@@ -40,6 +40,17 @@ try {
  assert.equal((await call(revoke,{},b.token,b.tenant)).status,404);
  assert.equal((await call(revoke,{},a.token,a.tenant)).status,201);
  assert.equal((await call('/agent/heartbeat',{},enroll.data.credential)).status,403);
+ const creator = {nickname:'Demo creator',platformUserId:'douyin-1'};
+ assert.equal((await call('/tenants/creators',creator,a.token,a.tenant)).status,201);
+ assert.equal((await call('/tenants/creators',creator,a.token,a.tenant)).status,409);
+ assert.equal((await call('/tenants/creators?q=demo',undefined,a.token,a.tenant)).data.length,1);
+ assert.equal((await call('/tenants/creators',undefined,b.token,b.tenant)).data.length,0);
+ const keyword = await call('/tenants/keywords',{term:'demo'},a.token,a.tenant);
+ assert.equal(keyword.status,201);
+ const keywordPath = '/tenants/keywords/'+keyword.data.id+'/status';
+ assert.equal((await call(keywordPath,{enabled:false},b.token,b.tenant)).status,404);
+ assert.equal((await call(keywordPath,{enabled:false},a.token,a.tenant)).status,201);
+ assert.equal((await call('/tenants/keywords',undefined,a.token,a.tenant)).data[0].enabled,false);
  const issue = await call('/tenants/invitations', {email:b.email,role:'MANAGER'}, a.token, a.tenant);
  assert.equal(issue.status,201);
  const list = await call('/tenants/invitations',undefined,a.token,a.tenant);
