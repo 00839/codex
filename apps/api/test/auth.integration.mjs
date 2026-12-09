@@ -35,6 +35,14 @@ try {
  assert.equal((await call(shopPath+'/rename',{name:'Other tenant'},b.token,b.tenant)).status,404);
  assert.equal((await call(shopPath+'/rename',{name:'Renamed'},a.token,a.tenant)).status,201);
  assert.equal((await call(shopPath+'/browser',{},b.token,b.tenant)).status,404);
+ const localImport = shopPath+'/browser/import';
+ const localRows = {creators:[{platformUserId:' local-001 ',nickname:' Local browser creator '}]};
+ assert.equal((await call(localImport,localRows,b.token,b.tenant)).status,404);
+ assert.equal((await call(localImport,{creators:[{platformUserId:'',nickname:'Invalid'}]},a.token,a.tenant)).status,400);
+ assert.deepEqual((await call(localImport,localRows,a.token,a.tenant)).data,{imported:1});
+ assert.deepEqual((await call(localImport,localRows,a.token,a.tenant)).data,{imported:0});
+ assert.equal((await call('/tenants/creators?q=Local',undefined,a.token,a.tenant)).data[0].platformUserId,'local-001');
+ assert.equal(await db.auditLog.count({where:{tenantId:a.tenant,entityId:shop.data.id,metadata:{path:['source'],equals:'LOCAL_BROWSER'}}}),2);
  const browser = await call(shopPath+'/browser',{},a.token,a.tenant);
  assert.equal(browser.status,201);
  assert.equal(new URL(browser.data.launchUrl).origin,'https://browser-provider.example.test');
@@ -48,6 +56,7 @@ try {
  assert.equal((await call(shopPath+'/archive',{},b.token,b.tenant)).status,404);
  assert.equal((await call(shopPath+'/archive',{},a.token,a.tenant)).status,201);
  assert.equal((await call(syncPath,session,a.token,a.tenant)).status,404);
+ assert.equal((await call(localImport,localRows,a.token,a.tenant)).status,404);
  assert.equal((await call(shopPath+'/rename',{name:'Archived'},a.token,a.tenant)).status,404);
  const enroll = await call('/tenants/devices',{name:'Windows workstation'},a.token,a.tenant);
  assert.equal(enroll.status,201);

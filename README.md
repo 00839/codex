@@ -12,9 +12,9 @@
 
 - 邮箱验证依赖 `VERIFICATION_MAIL_WEBHOOK` 和 `VERIFICATION_MAIL_KEY`。企业邀请由管理员复制链接转发，受邀人使用匹配的已验证邮箱接受。
 - 平台后台通过 `PLATFORM_ADMIN_EMAILS` 配置授权邮箱。
-- 店铺云浏览器授权和达人同步依赖服务商配置。[云浏览器授权服务](docs/browser-provider.md)
+- 店铺达人导入使用商家本机浏览器。[浏览器执行与结果回写](docs/local-browser.md)
 - Windows 节点支持设备注册、心跳和吊销。[Windows 设备接入](apps/desktop-agent/README.md)
 
-云浏览器达人同步已在模拟服务商环境验证。真实服务商联调、抖店官方 API、多账号任务执行和支付续费仍待接入。消息发送默认关闭。
+商家在本机登录抖店并提交选定结果。多账号后台执行和支付续费仍待接入。消息发送默认关闭。
 
 本地运行和验证步骤见[开发文档](docs/development.md)。云主机的容器部署配置见[部署文档](docs/deployment.md)。

@@ -8,7 +8,7 @@ export function Shops({ tenant, role, call }: { tenant: string; role: string; ca
   const [shops, setShops] = useState<Shop[]>([]);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
-  const [launch, setLaunch] = useState<{ url: string; expiresAt: string; shopId: string; sessionId: string } | null>(null);
+  const [importShop, setImportShop] = useState('');
   const [editing, setEditing] = useState('');
   const manage = role === 'OWNER' || role === 'ADMIN';
   const path = '/tenants/shops';
@@ -41,28 +41,25 @@ export function Shops({ tenant, role, call }: { tenant: string; role: string; ca
     }
   }
 
-  async function openBrowser(shopId: string) {
-    setBusy(true);
-    setLaunch(null);
-    setStatus('');
-    try {
-      const result = await call(path + '/' + shopId + '/browser', {}, undefined, tenant);
-      setLaunch({ url: result.launchUrl, expiresAt: result.expiresAt, sessionId: result.sessionId, shopId });
-    } catch (error) {
-      setStatus(String(error).includes('503') ? '云浏览器服务暂不可用' : String(error));
-    } finally {
-      setBusy(false);
+  async function importCreators(event: FormEvent<HTMLFormElement>, shopId: string) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const text = String(new FormData(form).get('creators') ?? '');
+    const rows = text.split(/\r?\n/).filter(row => row.trim()).map(row => row.split('\t'));
+    if (!rows.length || rows.length > 100 || rows.some(row => row.length !== 2 ||
+        row.some(field => !field.trim() || field.trim().length > 100))) {
+      setStatus('请粘贴 1 到 100 行，每行包含两列，依次为达人 ID 和昵称');
+      return;
     }
-  }
-
-  async function syncCreators(shopId: string, sessionId: string) {
     setBusy(true);
     setStatus('');
     try {
-      const result = await call(path + '/' + shopId + '/browser/sync', { sessionId }, undefined, tenant);
-      setStatus('已导入 ' + result.imported + ' 位新达人');
+      const creators = rows.map(([platformUserId, nickname]) => ({ platformUserId, nickname }));
+      const result = await call(path + '/' + shopId + '/browser/import', { creators }, undefined, tenant);
+      setStatus('已导入 ' + result.imported + ' 位新达人，跳过 ' + (creators.length - result.imported) + ' 条重复记录');
+      form.reset();
     } catch (error) {
-      setStatus(String(error).includes('403') ? '请先在云浏览器完成当前店铺授权' : String(error));
+      setStatus(String(error));
     } finally {
       setBusy(false);
     }
@@ -87,13 +84,14 @@ export function Shops({ tenant, role, call }: { tenant: string; role: string; ca
       <ul>{shops.map(shop => <li key={shop.id}>
         {shop.name}{shop.archivedAt && '（已归档）'}
         {manage && !shop.archivedAt && <>
-          <button onClick={() => void openBrowser(shop.id)}>申请云浏览器授权会话</button>
-          {launch?.shopId === shop.id && <>
-          <a href={launch.url} target="_blank" rel="noopener noreferrer">
-            在新窗口授权（有效至 {new Date(launch.expiresAt).toLocaleTimeString()}）
-          </a>
-          <button onClick={() => void syncCreators(shop.id, launch.sessionId)}>同步已授权达人</button>
-          </>}
+          <a href="https://fxg.jinritemai.com/login/common" target="_blank" rel="noopener noreferrer">在本机浏览器打开抖店</a>
+          <button onClick={() => setImportShop(importShop === shop.id ? '' : shop.id)}>导入浏览器结果</button>
+          {importShop === shop.id && <form onSubmit={event => void importCreators(event, shop.id)}>
+            <label>将已登录店铺的达人 ID 和昵称整理为两列，再从表格复制粘贴
+              <textarea name="creators" rows={5} required maxLength={20500} />
+            </label>
+            <button>导入当前店铺</button>
+          </form>}
           {editing === shop.id ? <form onSubmit={event => void save(event, path + '/' + shop.id + '/rename')}>
             <label>新名称<input name="name" defaultValue={shop.name} required maxLength={100} /></label>
             <button>保存</button><button type="button" onClick={() => setEditing('')}>取消</button>
