@@ -1,0 +1,113 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MemberRole { OWNER ADMIN OPERATOR CUSTOMER_SERVICE ANALYST }
+enum ShopConnectionStatus { PENDING CONNECTED EXPIRED REVOKED ERROR }
+enum SyncSource { BROWSER OFFICIAL_API WEBHOOK MANUAL }
+enum SyncStatus { QUEUED RUNNING SUCCEEDED FAILED PAUSED }
+
+model User {
+  id           String @id @default(cuid())
+  email        String @unique
+  passwordHash String
+  displayName  String?
+  createdAt    DateTime @default(now())
+  memberships  TenantMember[]
+}
+
+model Tenant {
+  id        String @id @default(cuid())
+  name      String
+  slug      String @unique
+  createdAt DateTime @default(now())
+  members   TenantMember[]
+  shops     Shop[]
+}
+
+model TenantMember {
+  id        String @id @default(cuid())
+  tenantId  String
+  userId    String
+  role      MemberRole @default(OPERATOR)
+  createdAt DateTime @default(now())
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([tenantId, userId])
+  @@index([userId])
+}
+
+model Shop {
+  id          String @id @default(cuid())
+  tenantId    String
+  externalId  String?
+  name        String
+  status      ShopConnectionStatus @default(PENDING)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sessions    BrowserSession[]
+  syncTasks   SyncTask[]
+  products    Product[]
+  orders      Order[]
+  @@index([tenantId])
+  @@unique([tenantId, externalId])
+}
+
+model BrowserSession {
+  id          String @id @default(cuid())
+  tenantId    String
+  shopId      String
+  status      ShopConnectionStatus @default(PENDING)
+  lastSeenAt  DateTime?
+  createdAt   DateTime @default(now())
+  shop        Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  @@index([tenantId, shopId])
+}
+
+model SyncTask {
+  id          String @id @default(cuid())
+  tenantId    String
+  shopId      String
+  source      SyncSource
+  status      SyncStatus @default(QUEUED)
+  entityType  String
+  cursor      String?
+  error       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  shop        Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  @@index([tenantId, status, createdAt])
+}
+
+model Product {
+  id          String @id @default(cuid())
+  tenantId    String
+  shopId      String
+  externalId  String
+  title       String
+  status      String @default("UNKNOWN")
+  updatedAt   DateTime @updatedAt
+  shop        Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  @@unique([shopId, externalId])
+  @@index([tenantId, shopId])
+}
+
+model Order {
+  id          String @id @default(cuid())
+  tenantId    String
+  shopId      String
+  externalId  String
+  status      String
+  paidAmount  Decimal? @db.Decimal(12, 2)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  shop        Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  @@unique([shopId, externalId])
+  @@index([tenantId, shopId, status])
+}
