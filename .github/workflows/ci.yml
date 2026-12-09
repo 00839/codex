@@ -7,6 +7,19 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: saas
+          POSTGRES_PASSWORD: saas_dev_password
+          POSTGRES_DB: creator_saas
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U saas -d creator_saas"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://saas:saas_dev_password@localhost:5432/creator_saas?schema=public
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -19,4 +32,11 @@ jobs:
       - run: pnpm --filter @saas/database exec prisma validate
         env:
           DATABASE_URL: postgresql://saas:saas_dev_password@localhost:5432/creator_saas?schema=public
+      - run: pnpm --filter @saas/database exec prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > /tmp/initial.sql
+      - run: mkdir -p packages/database/prisma/migrations/20261209000000_init && cp /tmp/initial.sql packages/database/prisma/migrations/20261209000000_init/migration.sql && printf 'provider = "postgresql"\n' > packages/database/prisma/migrations/migration_lock.toml
+      - run: pnpm --filter @saas/database exec prisma migrate deploy
+      - uses: actions/upload-artifact@v4
+        with:
+          name: initial-migration
+          path: packages/database/prisma/migrations/
       - run: pnpm -r build
