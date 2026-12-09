@@ -53,13 +53,25 @@ enum MessageStatus {
   CANCELLED
 }
 
+enum MerchantPlan {
+  FREE
+  PRO
+}
+
 model Tenant {
   id        String   @id @default(cuid())
   name      String
   slug      String   @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  plan      MerchantPlan @default(FREE)
+  planExpiresAt DateTime?
+  stripeCustomerId String? @unique
+  stripeSubscriptionId String?
+  stripePaidUntil DateTime?
   members   Membership[]
+  shops     Shop[]
+  invitations TenantInvitation[]
   devices   Device[]
   keywords  Keyword[]
   creators  Creator[]
@@ -190,6 +202,7 @@ model WorkTask {
   payload     Json
   result      Json?
   leaseUntil  DateTime?
+  leaseToken  String?
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -209,5 +222,32 @@ model AuditLog {
   createdAt DateTime @default(now())
   tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  @@index([tenantId, createdAt])
+}
+
+model TenantInvitation {
+  id String @id @default(cuid())
+  tenantId String
+  email String
+  role TenantRole
+  tokenHash String @unique
+  createdBy String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  acceptedAt DateTime?
+  revokedAt DateTime?
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@index([tenantId, email])
+  @@index([expiresAt])
+}
+
+model Shop {
+  id         String    @id @default(cuid())
+  tenantId   String
+  name       String
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   @@index([tenantId, createdAt])
 }

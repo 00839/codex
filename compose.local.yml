@@ -1,0 +1,46 @@
+name: workbench-local
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: saas
+      POSTGRES_PASSWORD: workbench_local_only
+      POSTGRES_DB: creator_saas
+    volumes: [local_pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saas -d creator_saas"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  inbox:
+    image: node:22-bookworm-slim
+    user: node
+    command: ["node", "/app/local-inbox.mjs"]
+    volumes: ["./scripts/local-inbox.mjs:/app/local-inbox.mjs:ro"]
+    environment:
+      INBOX_HOST: 0.0.0.0
+      VERIFICATION_MAIL_KEY: ${VERIFICATION_MAIL_KEY:?Run scripts/start-local.ps1}
+    ports: ["127.0.0.1:8025:8025"]
+  api:
+    build:
+      context: .
+      target: api
+    environment:
+      DATABASE_URL: postgresql://saas:workbench_local_only@postgres:5432/creator_saas?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Run scripts/start-local.ps1}
+      APP_URL: http://127.0.0.1:3000
+      VERIFICATION_MAIL_WEBHOOK: http://inbox:8025/verify
+      VERIFICATION_MAIL_KEY: ${VERIFICATION_MAIL_KEY:?Run scripts/start-local.ps1}
+    ports: ["127.0.0.1:4000:4000"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+  web:
+    build:
+      context: .
+      target: web
+      args:
+        NEXT_PUBLIC_API_URL: http://127.0.0.1:4000/api
+    ports: ["127.0.0.1:3000:3000"]
+volumes:
+  local_pg:

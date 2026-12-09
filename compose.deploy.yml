@@ -1,0 +1,32 @@
+services:
+  api:
+    build:
+      context: .
+      target: api
+    environment:
+      APP_URL: ${APP_URL:?Set the HTTPS web origin}
+      DATABASE_URL: ${DATABASE_URL:?Set the managed PostgreSQL URL}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set a strong JWT secret}
+      PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
+      VERIFICATION_MAIL_WEBHOOK: ${VERIFICATION_MAIL_WEBHOOK:?Set the verification mail webhook}
+      VERIFICATION_MAIL_KEY: ${VERIFICATION_MAIL_KEY:?Set the verification mail key}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_PRO_PRICE_ID: ${STRIPE_PRO_PRICE_ID:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      BROWSER_PROVIDER_ORIGIN: ${BROWSER_PROVIDER_ORIGIN:-}
+      BROWSER_PROVIDER_TOKEN: ${BROWSER_PROVIDER_TOKEN:-}
+    ports: ["127.0.0.1:4000:4000"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    restart: unless-stopped
+  web:
+    build:
+      context: .
+      target: web
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set the public HTTPS API base ending in /api}
+    ports: ["127.0.0.1:3000:3000"]
+    restart: unless-stopped

@@ -32,19 +32,28 @@ jobs:
       - run: pnpm --filter @saas/database exec prisma validate
         env:
           DATABASE_URL: postgresql://saas:saas_dev_password@localhost:5432/creator_saas?schema=public
-      - run: pnpm --filter @saas/database exec prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > /tmp/initial.sql
-      - run: mkdir -p packages/database/prisma/migrations/20261209000000_init && cp /tmp/initial.sql packages/database/prisma/migrations/20261209000000_init/migration.sql && printf 'provider = "postgresql"\n' > packages/database/prisma/migrations/migration_lock.toml
       - run: pnpm --filter @saas/database exec prisma migrate deploy
       - uses: actions/upload-artifact@v4
         with:
           name: initial-migration
           path: packages/database/prisma/migrations/
       - run: pnpm -r build
-      - name: Authentication integration tests
+      - name: Validate deployment configuration
         env:
+          APP_URL: https://workbench.example.test
+          NEXT_PUBLIC_API_URL: https://api.example.test/api
+          JWT_ACCESS_SECRET: config-check-only-secret-not-for-production-123456
+          VERIFICATION_MAIL_WEBHOOK: https://mail.example.test/send
+          VERIFICATION_MAIL_KEY: config-check-only
+        run: |
+          docker compose -f compose.deploy.yml config --quiet
+          VERIFICATION_MAIL_KEY=ci-only docker compose -f compose.local.yml config --quiet
+      - name: Workbench integration tests
+        env:
+          PLATFORM_ADMIN_EMAILS: platform-admin@example.test
           JWT_ACCESS_SECRET: ci-only-test-secret-not-for-production-123456789
         run: |
-          pnpm --filter @saas/api exec node dist/main.js > /tmp/api.log 2>&1 &
+          pnpm --filter @saas/api exec node --require ./test/browser-provider.fixture.cjs dist/main.js > /tmp/api.log 2>&1 &
           API_PID=$!
           trap 'kill "$API_PID" 2>/dev/null || true; cat /tmp/api.log' EXIT
           for i in $(seq 1 30); do
@@ -52,3 +61,51 @@ jobs:
             sleep 1
           done
           pnpm --filter @saas/api exec node test/auth.integration.mjs
+
+  windows-agent:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse Windows agent scripts
+        shell: pwsh
+        run: |
+          Get-ChildItem apps/desktop-agent/*.ps1, scripts/*.ps1 | ForEach-Object {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$parseErrors) | Out-Null
+            if ($parseErrors) { throw ($parseErrors | Out-String) }
+          }
+
+  container-smoke:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: saas
+          POSTGRES_PASSWORD: ci_container_only
+          POSTGRES_DB: creator_saas
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U saas -d creator_saas"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://saas:ci_container_only@127.0.0.1:5432/creator_saas?schema=public
+      JWT_ACCESS_SECRET: ci-container-only-not-for-production-123456789
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build production API and Web images
+        run: |
+          docker build --target api --tag workbench-api:ci .
+          docker build --target web --build-arg NEXT_PUBLIC_API_URL=http://127.0.0.1:4000/api --tag workbench-web:ci .
+      - name: Migrate and smoke-test production containers
+        run: |
+          docker run --rm --network host -e DATABASE_URL workbench-api:ci apps/api/node_modules/.bin/prisma migrate deploy --schema packages/database/prisma/schema.prisma
+          trap 'docker logs workbench-api 2>/dev/null || true; docker logs workbench-web 2>/dev/null || true; docker rm -f workbench-api workbench-web >/dev/null 2>&1 || true' EXIT
+          docker run -d --name workbench-api --network host -e DATABASE_URL -e JWT_ACCESS_SECRET workbench-api:ci
+          docker run -d --name workbench-web -p 127.0.0.1:3000:3000 workbench-web:ci
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:4000/api/health
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/login -o /tmp/workbench-login.html
+          asset=$(sed -n 's/.*href="\(\/_next\/static\/[^"]*\.css\)".*/\1/p' /tmp/workbench-login.html | head -1)
+          test -n "$asset"
+          curl -fsS "http://127.0.0.1:3000$asset" -o /dev/null

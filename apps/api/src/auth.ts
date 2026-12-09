@@ -4,8 +4,12 @@ import { JwtService } from '@nestjs/jwt';
 import { PrismaClient } from '@prisma/client';
 import { randomBytes, scrypt, timingSafeEqual, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
+export function isPlatformAdmin(user: { email: string; emailVerifiedAt: Date | null } | null) {
+ return Boolean(user?.emailVerifiedAt && (process.env.PLATFORM_ADMIN_EMAILS ?? '')
+   .split(',').some(email => email.trim().toLowerCase() === user.email));
+}
 const derive=promisify(scrypt);
-const db=new PrismaClient();
+export const db=new PrismaClient();
 function jwt(){const secret=process.env.JWT_ACCESS_SECRET;if(!secret || secret.length<32 || secret.startsWith('replace-'))throw new Error('Configure JWT_ACCESS_SECRET');return new JwtService({secret});}
 async function hash(password:string,salt:string){return (await derive(password,salt,64) as Buffer).toString('hex');}
 function credentials(body:any){if(typeof body?.email!=='string'||typeof body?.password!=='string'||body.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email.trim())||body.password.length<12||body.password.length>128)throw new BadRequestException('Invalid credentials');return {email:body.email.trim().toLowerCase(),password:body.password};}
@@ -36,10 +40,10 @@ export class AuthController {
  const result=await db.user.updateMany({where:{id:payload.sub,email:payload.email,emailVerifiedAt:null},data:{emailVerifiedAt:new Date()}});
  return {verified:result.count===1};
  }
- @Get('me') async me(@Headers('authorization') authorization:string){const userId=await identity(authorization);return db.user.findUnique({where:{id:userId},select:{id:true,email:true,emailVerifiedAt:true,memberships:{select:{tenantId:true,role:true,tenant:{select:{name:true}}}}}});}
+ @Get('me') async me(@Headers('authorization') authorization:string){const userId=await identity(authorization);const user=await db.user.findUnique({where:{id:userId},select:{id:true,email:true,emailVerifiedAt:true,memberships:{select:{tenantId:true,role:true,tenant:{select:{name:true}}}}}});return user?{...user,platformAdmin:isPlatformAdmin(user)}:null;}
 }
 export async function identity(header:string){try{if(!header?.startsWith('Bearer '))throw new Error();const payload=await jwt().verifyAsync(header.slice(7),{algorithms:['HS256']});if(typeof payload.sub!=='string'||payload.purpose!==undefined)throw new Error();return payload.sub as string;}catch{throw new UnauthorizedException();}}
-async function membership(authorization:string,tenantId:string,roles:string[]){
+export async function membership(authorization:string,tenantId:string,roles:string[]){
  const userId=await identity(authorization);
  if(!tenantId)throw new BadRequestException('Tenant required');
  const member=await db.membership.findUnique({where:{tenantId_userId:{tenantId,userId}},include:{user:true}});
