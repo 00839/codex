@@ -5,7 +5,7 @@ import { MemberRole, Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import type { Request } from "express";
 import { currentUser, setActor } from "./auth.controller";
-import { providerSession } from "./browser-provider";
+import { browserProvider } from "./browser-provider";
 import { Database } from "./database";
 import { digest, email, sendLink, text, token } from "./security";
 
@@ -114,12 +114,14 @@ export class WorkspaceController {
   @Post(":id/shops/:shopId/browser")
   async openBrowser(@Req() req: Request, @Param("id") id: string, @Param("shopId") shopId: string) {
     const scope = { tenantId: id, shopId, status: "PENDING" as const };
-    const lease = await this.scoped(req, id, managers, async tx => {
+    const { lease, provider } = await this.scoped(req, id, managers, async tx => {
       await lockShop(tx, id, shopId);
+      const provider = browserProvider();
       const now = new Date();
       await tx.browserSession.updateMany({ where: { ...scope, expiresAt: { lte: now } }, data: { status: "EXPIRED" } });
-      return await tx.browserSession.findFirst({ where: { ...scope, expiresAt: { gt: now } } })
-        ?? tx.browserSession.create({ data: { ...scope, expiresAt: new Date(Date.now() + 15 * 60_000) } });
+      const lease = await tx.browserSession.findFirst({ where: { ...scope, expiresAt: { gt: now } } })
+        ?? await tx.browserSession.create({ data: { ...scope, expiresAt: new Date(Date.now() + 15 * 60_000) } });
+      return { lease, provider };
     });
 
     return this.scoped(req, id, managers, async tx => {
@@ -128,7 +130,7 @@ export class WorkspaceController {
         where: { ...scope, id: lease.id, expiresAt: { gt: new Date() } },
       });
       if (!session) throw new NotFoundException("授权会话已失效");
-      const launchUrl = await providerSession("open", session);
+      const launchUrl = await provider("open", session);
       await tx.shop.update({ where: { tenantId_id: { tenantId: id, id: shopId } }, data: { status: "PENDING" } });
       return { launchUrl, expiresAt: session.expiresAt };
     });
@@ -141,7 +143,7 @@ export class WorkspaceController {
       const where = { tenantId: id, shopId, status: { in: ["PENDING", "CONNECTED"] as ("PENDING" | "CONNECTED")[] } };
       const sessions = await tx.browserSession.findMany({ where });
       for (const session of sessions) {
-        if (session.expiresAt && session.expiresAt > new Date()) await providerSession("close", session);
+        if (session.expiresAt && session.expiresAt > new Date()) await browserProvider()("close", session);
       }
       await tx.browserSession.updateMany({ where, data: { status: "REVOKED" } });
       return tx.shop.update({ where: { tenantId_id: { tenantId: id, id: shopId } }, data: { status: "REVOKED" } });
