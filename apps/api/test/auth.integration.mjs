@@ -30,6 +30,16 @@ try {
  assert.equal((await call(shopPath+'/archive',{},b.token,b.tenant)).status,404);
  assert.equal((await call(shopPath+'/archive',{},a.token,a.tenant)).status,201);
  assert.equal((await call(shopPath+'/rename',{name:'Archived'},a.token,a.tenant)).status,404);
+ const enroll = await call('/tenants/devices',{name:'Windows workstation'},a.token,a.tenant);
+ assert.equal(enroll.status,201);
+ assert.equal((await call('/agent/heartbeat',{},enroll.data.credential)).status,201);
+ const devices = await call('/tenants/devices',undefined,a.token,a.tenant);
+ assert.equal(devices.data[0].status,'ACTIVE');
+ assert.equal(devices.data[0].credentialHash,undefined);
+ const revoke = '/tenants/devices/'+enroll.data.id+'/revoke';
+ assert.equal((await call(revoke,{},b.token,b.tenant)).status,404);
+ assert.equal((await call(revoke,{},a.token,a.tenant)).status,201);
+ assert.equal((await call('/agent/heartbeat',{},enroll.data.credential)).status,403);
  const issue = await call('/tenants/invitations', {email:b.email,role:'MANAGER'}, a.token, a.tenant);
  assert.equal(issue.status,201);
  const list = await call('/tenants/invitations',undefined,a.token,a.tenant);
