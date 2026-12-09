@@ -1,0 +1,80 @@
+generator client { provider = "prisma-client-js" }
+datasource db { provider = "postgresql" url = env("DATABASE_URL") }
+
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  email String @unique
+  passwordHash String @map("password_hash")
+  createdAt DateTime @default(now()) @map("created_at")
+  memberships TenantMember[]
+  @@map("users")
+}
+model Tenant {
+  id String @id @default(uuid()) @db.Uuid
+  name String
+  createdAt DateTime @default(now()) @map("created_at")
+  members TenantMember[]
+  shops Shop[]
+  tasks SyncTask[]
+  @@map("tenants")
+}
+model TenantMember {
+  tenantId String @map("tenant_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  role MemberRole @default(OWNER)
+  tenant Tenant @relation(fields:[tenantId], references:[id])
+  user User @relation(fields:[userId], references:[id])
+  @@id([tenantId,userId])
+  @@map("tenant_members")
+}
+enum MemberRole { OWNER ADMIN STAFF VIEWER }
+model Shop {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  name String
+  platformShopId String? @map("platform_shop_id")
+  connectionStatus String @default("NOT_CONNECTED") @map("connection_status")
+  createdAt DateTime @default(now()) @map("created_at")
+  tenant Tenant @relation(fields:[tenantId],references:[id])
+  tasks SyncTask[]
+  products Product[]
+  orders Order[]
+  @@unique([tenantId,id])
+  @@index([tenantId])
+  @@map("shops")
+}
+model SyncTask {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  shopId String @map("shop_id") @db.Uuid
+  status String @default("AWAITING_AUTHORIZATION")
+  kind String
+  createdAt DateTime @default(now()) @map("created_at")
+  tenant Tenant @relation(fields:[tenantId],references:[id])
+  shop Shop @relation(fields:[tenantId,shopId],references:[tenantId,id])
+  @@index([tenantId,shopId])
+  @@map("sync_tasks")
+}
+model Product {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  shopId String @map("shop_id") @db.Uuid
+  externalId String @map("external_id")
+  title String
+  shop Shop @relation(fields:[tenantId,shopId],references:[tenantId,id])
+  @@unique([tenantId,shopId,externalId])
+  @@index([tenantId,shopId])
+  @@map("products")
+}
+model Order {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  shopId String @map("shop_id") @db.Uuid
+  externalId String @map("external_id")
+  status String
+  amountFen Int @map("amount_fen")
+  shop Shop @relation(fields:[tenantId,shopId],references:[tenantId,id])
+  @@unique([tenantId,shopId,externalId])
+  @@index([tenantId,shopId])
+  @@map("orders")
+}
