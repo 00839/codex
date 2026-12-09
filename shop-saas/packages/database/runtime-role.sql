@@ -5,4 +5,5 @@ GRANT SELECT, INSERT, UPDATE ON "User" TO shop_app;
 GRANT SELECT, INSERT, DELETE ON "AccountToken", "Invitation" TO shop_app;
 GRANT SELECT, INSERT ON "Tenant", "TenantMember" TO shop_app;
 GRANT SELECT, INSERT, UPDATE ON "Shop", "BrowserSession", "SyncTask" TO shop_app;
-GRANT SELECT ON "Product", "Order" TO shop_app;
+GRANT SELECT, INSERT, UPDATE ON "Product" TO shop_app;
+GRANT SELECT ON "Order" TO shop_app;

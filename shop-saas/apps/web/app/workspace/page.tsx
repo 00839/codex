@@ -8,16 +8,16 @@ type Membership = { tenant: { id: string; name: string }; role: string };
 type Account = { email: string; memberships: Membership[] };
 type Workspace = {
   role: string;
-  shops: { id: string; name: string; status: string; sessions: { expiresAt: string }[] }[];
+  shops: { id: string; name: string; status: string; _count: { products: number }; sessions: { expiresAt: string }[] }[];
   members: { role: string; user: { email: string } }[];
-  tasks: { id: string; shopId: string; entityType: string; status: string; error: string | null; updatedAt: string }[];
+  tasks: { id: string; shopId: string; source: string; entityType: string; status: string; error: string | null; updatedAt: string }[];
 };
 
 const labels: Record<string, string> = {
   OWNER: "所有者", ADMIN: "管理员", OPERATOR: "运营", CUSTOMER_SERVICE: "客服", ANALYST: "分析师",
   PENDING: "待授权", CONNECTED: "已连接", REVOKED: "已解除", EXPIRED: "已过期", ERROR: "异常",
   PAUSED: "已暂停", QUEUED: "待运行", RUNNING: "运行中", SUCCEEDED: "成功", FAILED: "失败",
-  PRODUCT: "商品", ORDER: "订单",
+  PRODUCT: "商品", ORDER: "订单", MANUAL: "文件导入", BROWSER: "浏览器同步",
 };
 
 class RequestError extends Error {
@@ -190,6 +190,23 @@ export default function WorkspacePage() {
             <label>新店铺名称<input name="name" maxLength={120} required /></label>
             <button disabled={pending}>添加店铺</button>
           </form>}
+          {selected && sync && <form key={selected.id} onSubmit={event => submit(event, async data => {
+            const file = data.get("snapshot");
+            if (!(file instanceof File) || !file.size || file.size > 96_000) {
+              throw new Error("请选择小于 96 KB 的商品清单 JSON");
+            }
+            let payload: unknown;
+            try { payload = JSON.parse(await file.text()); }
+            catch { throw new Error("商品清单须为有效 JSON"); }
+            if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("商品清单格式无效");
+            const result = await api<{ imported: number }>(shopPath + "/products/import", payload);
+            setSpace(await api<Workspace>(path));
+            setNotice("已为「" + selected.name + "」导入 " + result.imported + " 件商品。");
+          })}>
+            <label>商品清单 JSON<input type="file" name="snapshot" accept=".json,application/json" required /></label>
+            <button disabled={pending}>导入到「{selected.name}」</button>
+            <span>已入库 {selected._count.products} 件</span>
+          </form>}
           {selected && manage && <div className={styles.actions}>
             <button disabled={pending} onClick={() => void run(async () => {
               const session = await api<{ launchUrl: string; expiresAt: string }>(shopPath + "/browser", {});
@@ -231,7 +248,7 @@ export default function WorkspacePage() {
           </form>}
           <button disabled={pending} onClick={() => void run(async () => setSpace(await api<Workspace>(path)))}>刷新</button>
           <ul>{space.tasks.map(task => <li key={task.id}>
-            {space.shops.find(shop => shop.id === task.shopId)?.name ?? task.shopId} · {labels[task.entityType]} · {labels[task.status]}
+            {space.shops.find(shop => shop.id === task.shopId)?.name ?? task.shopId} · {labels[task.entityType]} · {labels[task.source] ?? task.source} · {labels[task.status]}
             {" · "}{new Date(task.updatedAt).toLocaleString()}{task.error && " · " + task.error}
           </li>)}</ul>
           {!space.tasks.length && <p>暂无同步任务</p>}

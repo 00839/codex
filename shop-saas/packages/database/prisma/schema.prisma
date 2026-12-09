@@ -119,6 +119,7 @@ model Product {
   shopId      String
   externalId  String
   title       String
+  browserSnapshot Json?
   status      String @default("UNKNOWN")
   updatedAt   DateTime @updatedAt
   shop        Shop @relation(fields: [tenantId, shopId], references: [tenantId, id], onDelete: Cascade)

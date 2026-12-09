@@ -7,6 +7,7 @@ import type { Request } from "express";
 import { currentUser, setActor } from "./auth.controller";
 import { browserProvider } from "./browser-provider";
 import { Database } from "./database";
+import { parseProductImport } from "./product-import";
 import { digest, email, sendLink, text, token } from "./security";
 
 const managers: MemberRole[] = ["OWNER", "ADMIN"];
@@ -58,7 +59,7 @@ export class WorkspaceController {
       role,
       shops: await tx.shop.findMany({
         where: { tenantId: id }, orderBy: { createdAt: "desc" },
-        include: { sessions: {
+        include: { _count: { select: { products: true } }, sessions: {
           where: { status: "PENDING", expiresAt: { gt: new Date() } },
           select: { id: true, expiresAt: true }, take: 1, orderBy: { createdAt: "desc" },
         } },
@@ -147,6 +148,25 @@ export class WorkspaceController {
       }
       await tx.browserSession.updateMany({ where, data: { status: "REVOKED" } });
       return tx.shop.update({ where: { tenantId_id: { tenantId: id, id: shopId } }, data: { status: "REVOKED" } });
+    });
+  }
+
+  @Post(":id/shops/:shopId/products/import")
+  importProducts(@Req() req: Request, @Param("id") id: string, @Param("shopId") shopId: string, @Body() body: unknown) {
+    return this.scoped(req, id, operators, async tx => {
+      const products = parseProductImport(body);
+      await lockShop(tx, id, shopId);
+      for (const product of products) {
+        await tx.product.upsert({
+          where: { shopId_externalId: { shopId, externalId: product.externalId } },
+          create: { ...product, shopId, tenantId: id },
+          update: { title: product.title, status: product.status, browserSnapshot: product.browserSnapshot },
+        });
+      }
+      await tx.syncTask.create({ data: {
+        tenantId: id, shopId, entityType: "PRODUCT", source: "MANUAL", status: "SUCCEEDED",
+      } });
+      return { imported: products.length };
     });
   }
 
