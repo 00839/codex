@@ -38,8 +38,33 @@ export class AuthController {
  }
  @Get('me') async me(@Headers('authorization') authorization:string){const userId=await identity(authorization);return db.user.findUnique({where:{id:userId},select:{id:true,email:true,emailVerifiedAt:true,memberships:{select:{tenantId:true,role:true,tenant:{select:{name:true}}}}}});}
 }
-async function identity(header:string){try{if(!header?.startsWith('Bearer '))throw new Error();const payload=await jwt().verifyAsync(header.slice(7),{algorithms:['HS256']});if(typeof payload.sub!=='string'||payload.purpose!==undefined)throw new Error();return payload.sub as string;}catch{throw new UnauthorizedException();}}
+export async function identity(header:string){try{if(!header?.startsWith('Bearer '))throw new Error();const payload=await jwt().verifyAsync(header.slice(7),{algorithms:['HS256']});if(typeof payload.sub!=='string'||payload.purpose!==undefined)throw new Error();return payload.sub as string;}catch{throw new UnauthorizedException();}}
+async function membership(authorization:string,tenantId:string,roles:string[]){
+ const userId=await identity(authorization);
+ if(!tenantId)throw new BadRequestException('Tenant required');
+ const member=await db.membership.findUnique({where:{tenantId_userId:{tenantId,userId}},include:{user:true}});
+ if(!member?.user.emailVerifiedAt||!roles.includes(member.role))throw new ForbiddenException();
+ return member;
+}
 @Controller('tenants')
 export class TenantController {
+ @Get('members') async members(@Headers('authorization') authorization:string,@Headers('x-tenant-id') tenantId:string){
+ await membership(authorization,tenantId,['OWNER','ADMIN']);
+ return db.membership.findMany({where:{tenantId},select:{id:true,role:true,user:{select:{id:true,email:true,name:true}}}});
+ }
+ @Post('members/role') async changeRole(@Headers('authorization') authorization:string,@Headers('x-tenant-id') tenantId:string,@Body() body:any){
+ const actor=await membership(authorization,tenantId,['OWNER']);
+ if(typeof body?.userId!=='string'||body.userId===actor.userId||!['ADMIN','MANAGER','MEMBER'].includes(body.role))throw new BadRequestException('Invalid role change');
+ return db.$transaction(async tx=>{
+ const result=await tx.membership.updateMany({where:{tenantId,userId:body.userId,role:{not:'OWNER'}},data:{role:body.role}});
+ if(result.count!==1)throw new ForbiddenException();
+ await tx.auditLog.create({data:{tenantId,userId:actor.userId,action:'MEMBER_ROLE_CHANGED',entity:'Membership',entityId:body.userId,metadata:{role:body.role}}});
+ return {updated:true};
+ });
+ }
+ @Get('operations') async operations(@Headers('authorization') authorization:string,@Headers('x-tenant-id') tenantId:string){
+ await membership(authorization,tenantId,['OWNER','ADMIN','MANAGER']);
+ return db.workTask.findMany({where:{tenantId},take:50,orderBy:{createdAt:'desc'},select:{id:true,kind:true,status:true,createdAt:true}});
+ }
  @Get('summary') async summary(@Headers('authorization') authorization:string,@Headers('x-tenant-id') tenantId:string){const userId=await identity(authorization);if(!tenantId)throw new BadRequestException('Tenant required');const member=await db.membership.findUnique({where:{tenantId_userId:{tenantId,userId}},include:{user:true}});if(!member)throw new ForbiddenException();if(!member.user.emailVerifiedAt)throw new ForbiddenException('Email verification required');const [creators,devices]=await Promise.all([db.creator.count({where:{tenantId}}),db.device.count({where:{tenantId}})]);return {role:member.role,creators,devices};}
 }
