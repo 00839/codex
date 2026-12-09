@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 const db=new PrismaClient();
 const base='http://localhost:4000/api';
-async function call(path,body,token,tenant){const res=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(tenant?{'x-tenant-id':tenant}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:res.status,data:await res.json()};}
+async function call(path,body,token,tenant){const res=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(tenant?{'x-tenant-id':tenant}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:res.status,data:await res.json(),headers:res.headers};}
 try {
  const password='Test-password-'+randomUUID();
  const accounts=[];
@@ -72,11 +72,14 @@ try {
  assert.equal(scheduled.status,201);
  const complete = '/tenants/reviews/'+scheduled.data.id+'/complete';
  assert.equal((await call(complete,{note:'Other tenant'},b.token,b.tenant)).status,404);
- assert.equal((await call(complete,{note:'Reviewed'},a.token,a.tenant)).status,201);
- assert.equal((await call(complete,{note:'Retry'},a.token,a.tenant)).status,404);
+ const submissions = await Promise.all(Array.from({length:16},() => call(complete,{note:'Reviewed'},a.token,a.tenant)));
+ assert.equal(submissions.filter(result => result.status===201).length,1);
+ assert.equal(submissions.filter(result => result.status===404).length,15);
+ assert.equal(await db.auditLog.count({where:{tenantId:a.tenant,action:'REVIEW_COMPLETED',entityId:scheduled.data.id}}),1);
  assert.deepEqual((await call('/tenants/reviews',undefined,a.token,a.tenant)).data[0].result,{note:'Reviewed',reviewedBy:a.id});
  const issue = await call('/tenants/invitations', {email:b.email,role:'MANAGER'}, a.token, a.tenant);
  assert.equal(issue.status,201);
+ assert.equal(issue.headers.get('cache-control'),'no-store');
  const list = await call('/tenants/invitations',undefined,a.token,a.tenant);
  assert.equal(list.status,200);
  assert.equal(list.data[0].email,b.email);
@@ -101,5 +104,5 @@ try {
  assert.equal(revoked.status,201);
  assert.equal((await call('/tenants/invitations/revoke',{id:revoked.data.id},a.token,a.tenant)).status,201);
  assert.equal((await call('/auth/accept-invitation',{token:revoked.data.token},b.token)).status,403);
- console.log('Authentication and tenant isolation checks passed');
+ console.log('Workbench integration and concurrent writeback checks passed');
 }finally{await db.$disconnect();}
