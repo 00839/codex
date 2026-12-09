@@ -11,4 +11,6 @@ docker compose -f compose.deploy.yml run --rm --no-deps api apps/api/node_module
 docker compose -f compose.deploy.yml up -d
 ```
 
-生产数据库使用原先的迁移历史时，先参阅[开发文档](development.md)中的初始迁移说明。上线后验证 API 的 `/api/health`、Web 登录页和实际邮箱收件。云浏览器授权还需部署经授权的服务商配置，见[云浏览器授权服务](browser-provider.md)。
+生产数据库使用原先的迁移历史时，先参阅[开发文档](development.md)中的初始迁移说明。上线后验证 API 的 `/api/health`、Web 登录页和实际邮箱收件。工作台的本机浏览器模式见[本机浏览器执行](local-browser.md)。如启用付费专业版，请配置[Stripe 订阅与续费](billing.md)。
+
+CI 会构建 API 和 Web 两个生产镜像，运行数据库迁移并验证容器健康端点、登录页及静态资源。

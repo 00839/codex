@@ -183,6 +183,12 @@ try {
  assert.ok(Date.parse(renewed.effectiveUntil)>Date.parse(initialPaid.effectiveUntil));
  assert.equal(await stripeEvent('customer.subscription.deleted'),200);
  assert.equal((await call('/tenants/plan',undefined,b.token,b.tenant)).data.effectivePlan,'FREE');
+ const isolated = await Promise.all(Array.from({length:40},(_,index) => {
+   const account = index%2===0 ? a : b;
+   return call('/tenants/creators?q=Local',undefined,account.token,account.tenant);
+ }));
+ assert.ok(isolated.every((response,index) => response.status===200 && response.data.length===(index%2===0?1:0)));
+ console.log('40 concurrent creator queries preserved tenant isolation');
  const load = [];
  const started = performance.now();
  for(let batch=0;batch<8;batch++) {
