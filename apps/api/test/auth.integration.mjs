@@ -114,5 +114,16 @@ try {
  assert.equal(revoked.status,201);
  assert.equal((await call('/tenants/invitations/revoke',{id:revoked.data.id},a.token,a.tenant)).status,201);
  assert.equal((await call('/auth/accept-invitation',{token:revoked.data.token},b.token)).status,403);
+ const load = [];
+ const started = performance.now();
+ for(let batch=0;batch<8;batch++) {
+   const responses = await Promise.all(Array.from({length:16},() => call('/health')));
+   load.push(...responses);
+ }
+ const admitted = load.filter(response => response.status===200);
+ const limited = load.filter(response => response.status===429);
+ assert.ok(admitted.length>=50 && admitted.length<=60);
+ assert.equal(admitted.length+limited.length,128);
  console.log('Workbench integration and concurrent writeback checks passed');
+ console.log('Local API burst: '+admitted.length+' healthy, '+limited.length+' rate-limited in '+Math.round(performance.now()-started)+'ms');
 }finally{await db.$disconnect();}
