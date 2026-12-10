@@ -38,7 +38,7 @@ export class DevicesController {
     if (!/^Bearer [A-Za-z0-9_-]{43}$/.test(authorization ?? '')) throw new UnauthorizedException();
     const receivedAt = new Date();
     const updated = await db.device.updateMany({
-      where: { id, status: 'ACTIVE', credentialHash: hash(authorization.slice(7)) },
+      where: { id, status: 'ACTIVE', platform: 'windows', credentialHash: hash(authorization.slice(7)) },
       data: { lastSeenAt: receivedAt },
     });
     if (updated.count !== 1) throw new UnauthorizedException();
@@ -49,7 +49,7 @@ export class DevicesController {
   async browserTasks(@Headers('authorization') auth: string, @Headers('x-tenant-id') tenantId: string) {
     await membership(auth, tenantId, ['OWNER', 'ADMIN', 'MANAGER']);
     const [devices, tasks] = await Promise.all([
-      db.device.findMany({ where: { tenantId, status: 'ACTIVE' }, select: { id: true, name: true, lastSeenAt: true } }),
+      db.device.findMany({ where: { tenantId, status: 'ACTIVE', platform: 'windows' }, select: { id: true, name: true, lastSeenAt: true } }),
       db.workTask.findMany({ where: { tenantId, kind: browserKind }, orderBy: { createdAt: 'desc' }, take: 50, select: taskSelect }),
     ]);
     return { devices, tasks };
@@ -71,7 +71,7 @@ export class DevicesController {
     if (!Number.isFinite(scheduledAt.getTime()) || (raw !== undefined && scheduledAt.toISOString() !== raw)) {
       throw new BadRequestException('Invalid scheduled time');
     }
-    const device = await db.device.findFirst({ where: { id: deviceId, tenantId, status: 'ACTIVE' }, select: { id: true } });
+    const device = await db.device.findFirst({ where: { id: deviceId, tenantId, status: 'ACTIVE', platform: 'windows' }, select: { id: true } });
     if (!device) throw new NotFoundException();
     return db.workTask.create({ data: { tenantId, deviceId, kind: browserKind, scheduledAt, payload: { repeatDaily: repeatDaily === true } }, select: taskSelect });
   }
@@ -92,7 +92,7 @@ export class DevicesController {
     const credentialHash = this.deviceHash(auth);
     return db.$transaction(async tx => {
       const now = new Date();
-      const active = await tx.device.updateMany({ where: { id, credentialHash, status: 'ACTIVE' }, data: { lastSeenAt: now } });
+      const active = await tx.device.updateMany({ where: { id, credentialHash, status: 'ACTIVE', platform: 'windows' }, data: { lastSeenAt: now } });
       if (!active.count) throw new UnauthorizedException();
       const where = {
         deviceId: id, kind: browserKind, scheduledAt: { lte: now },
@@ -129,7 +129,7 @@ export class DevicesController {
     }
     return db.$transaction(async tx => {
       const now = new Date();
-      const active = await tx.device.updateMany({ where: { id, credentialHash, status: 'ACTIVE' }, data: { lastSeenAt: now } });
+      const active = await tx.device.updateMany({ where: { id, credentialHash, status: 'ACTIVE', platform: 'windows' }, data: { lastSeenAt: now } });
       if (!active.count) throw new UnauthorizedException();
       const task = await tx.workTask.findFirst({ where: { id: taskId, deviceId: id, kind: browserKind } });
       if (!task) throw new NotFoundException();
@@ -165,11 +165,11 @@ export class DevicesController {
     const actor = await membership(authorization, tenantId, ['OWNER', 'ADMIN']);
     return db.$transaction(async tx => {
       const updated = await tx.device.updateMany({
-        where: { id, tenantId, status: { not: 'REVOKED' } },
+        where: { id, tenantId, status: { not: 'REVOKED' }, platform: 'windows' },
         data: { status: 'REVOKED', credentialHash: null },
       });
       if (!updated.count) {
-        if (!await tx.device.count({ where: { id, tenantId } })) throw new NotFoundException();
+        if (!await tx.device.count({ where: { id, tenantId, platform: 'windows' } })) throw new NotFoundException();
         throw new ConflictException('Device already revoked');
       }
       await tx.auditLog.create({

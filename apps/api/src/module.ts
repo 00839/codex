@@ -9,8 +9,9 @@ import { CreatorsController } from './creators';
 import { ScriptsController } from './scripts';
 import { ReviewTasksController } from './review-tasks';
 import { DevicesController } from './devices';
+import { EmployeesController, EmployeeWorkersController } from './employees';
 import { Module, Controller, Get } from '@nestjs/common';
 @Controller('health')
 class HealthController { @Get() health() { return { status: 'ok', service: 'creator-saas-api', messagingEnabled: false }; } }
-@Module({ imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 60 }])], providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }], controllers: [HealthController, AuthController, TenantController, InvitationController, AcceptInvitationController, PlatformController, ShopsController, KeywordsController, CreatorsController, ScriptsController, ReviewTasksController, DevicesController] })
+@Module({ imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 60 }])], providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }], controllers: [HealthController, AuthController, TenantController, InvitationController, AcceptInvitationController, PlatformController, ShopsController, KeywordsController, CreatorsController, ScriptsController, ReviewTasksController, DevicesController, EmployeesController, EmployeeWorkersController] })
 export class AppModule {}

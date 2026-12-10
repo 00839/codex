@@ -14,4 +14,4 @@ Next.js Web、NestJS API、PostgreSQL、Redis/BullMQ、Electron 客户端。
 
 ## 平台管理
 
-在 API 服务端将 `PLATFORM_ADMIN_USER_ID` 设为已验证邮箱的用户 ID，重启 API 后访问 `/platform` 查看商户与成员数量。留空会关闭平台管理访问。部署数据库时执行 `pnpm --filter @saas/database exec prisma migrate deploy`。
+在 API 服务端将 `PLATFORM_ADMIN_USER_ID` 设为已验证邮箱的用户 ID，重启 API 后访问 `/platform` 查看商户与成员数量。留空会关闭平台管理访问。智能体安装与使用见 [平台智能体员工](docs/platform-employees.md)。部署数据库时执行 `pnpm --filter @saas/database exec prisma migrate deploy`。

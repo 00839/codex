@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, feat/platform-ai-employees]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -35,7 +35,7 @@ jobs:
           DATABASE_URL: postgresql://saas:saas_dev_password@localhost:5432/creator_saas?schema=public
       - run: pnpm --filter @saas/database exec prisma migrate deploy
       - run: pnpm -r build
-      - run: node apps/windows-device/profile-fields.test.mjs
+      - run: node --test apps/windows-device/*.test.mjs
       - name: Authentication integration tests
         env:
           PLATFORM_ADMIN_USER_ID: ci-platform-admin

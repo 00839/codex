@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { PrismaClient } from '@prisma/client';
 import { createHmac, randomUUID } from 'node:crypto';
 const db=new PrismaClient();
-const base='http://localhost:4000/api';
+const base=process.env.TEST_API_URL || 'http://localhost:4000/api';
 async function call(path,body,token,tenant){const res=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(tenant?{'x-tenant-id':tenant}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:res.status,data:await res.json()};}
 try {
  const password='Test-password-'+randomUUID();
@@ -160,6 +160,79 @@ try {
    assert.ok(overview.data.items.some(tenant=>tenant.id===a.tenant && tenant._count.members===1));
    assert.ok(overview.data.items.some(tenant=>tenant.id===b.tenant));
    assert.equal((await call('/platform/tenants?after=%2F',undefined,adminToken)).status,400);
+   const employeePath='/platform/employees';
+   const employeeList=employeePath+'?tenantId='+a.tenant;
+   assert.equal((await call(employeeList)).status,401);
+   assert.equal((await call(employeeList,undefined,a.token)).status,403);
+   const deviceInput={tenantId:a.tenant,name:'Cloud fixture',platform:'employee-cloud'};
+   assert.equal((await call(employeePath+'/devices',deviceInput,a.token)).status,403);
+   const cloud=await call(employeePath+'/devices',deviceInput,adminToken);
+   const windows=await call(employeePath+'/devices',{...deviceInput,platform:'employee-windows'},adminToken);
+   assert.equal(cloud.status,201);
+   assert.equal(windows.status,201);
+   assert.equal((await call('/devices/'+cloud.data.id+'/revoke',{},a.token,a.tenant)).status,404);
+   const worker='/employee-workers/'+cloud.data.id;
+   const local='/employee-workers/'+windows.data.id;
+   const find={tenantId:a.tenant,kind:'EMPLOYEE_DOUYIN_SEARCH',deviceId:cloud.data.id,keyword:'美妆',authorized:true};
+   assert.equal((await call(employeePath+'/tasks',{...find,authorized:false},adminToken)).status,400);
+   assert.equal((await call(employeePath+'/tasks',{...find,tenantId:b.tenant},adminToken)).status,404);
+   const searchTask=await call(employeePath+'/tasks',find,adminToken);
+   assert.equal(searchTask.status,201);
+   assert.equal((await call(worker+'/claim',{},windows.data.token)).status,401);
+   const claims=await Promise.all([call(worker+'/claim',{},cloud.data.token),call(worker+'/claim',{},cloud.data.token)]);
+   assert.equal(claims.filter(result=>result.data.task).length,1);
+   const lease=claims.find(result=>result.data.task).data.task;
+   assert.equal(lease.id,searchTask.data.id);
+   const finishSearch=worker+'/'+lease.id+'/finish';
+   const candidateResult={leaseUntil:lease.leaseUntil,candidates:['fixture-1','fixture-1','fixture-2']};
+   assert.equal((await call(finishSearch,{...candidateResult,candidates:['https://other.example/']},cloud.data.token)).status,400);
+   assert.equal((await call(finishSearch,candidateResult,cloud.data.token)).status,201);
+   assert.equal((await call(finishSearch,candidateResult,cloud.data.token)).status,409);
+   const profileInput={...find,deviceId:windows.data.id,kind:'EMPLOYEE_DOUYIN_PROFILE',sourceId:lease.id,profileId:'fixture-1'};
+   assert.equal((await call(employeePath+'/tasks',{...profileInput,profileId:'unrelated'},adminToken)).status,400);
+   const profileTask=await call(employeePath+'/tasks',profileInput,adminToken);
+   assert.equal(profileTask.status,201);
+   assert.equal((await call(employeePath+'/tasks',profileInput,adminToken)).status,409);
+   const profileLease=(await call(local+'/claim',{},windows.data.token)).data.task;
+   assert.equal(profileLease.id,profileTask.data.id);
+   assert.equal((await call(local+'/'+profileLease.id+'/finish',{
+     leaseUntil:profileLease.leaseUntil,profile:{nickname:'测试达人',followers:'1.2万'},
+   },windows.data.token)).status,201);
+
+   const contactInput={tenantId:a.tenant,kind:'EMPLOYEE_WECHAT_CONTACT',contactRef:'crm-fixture',consentRef:'consent-1',operation:'FRIEND',draft:'您好，关于您预约的沟通。'};
+   const contactTask=await call(employeePath+'/tasks',contactInput,adminToken);
+   assert.equal(contactTask.status,201);
+   const decisionPath=employeePath+'/tasks/'+contactTask.data.id+'/decision';
+   assert.equal((await call(employeePath+'/tasks',contactInput,adminToken)).status,409);
+   assert.equal((await call(decisionPath,{decision:'DONE'},adminToken)).status,409);
+   assert.equal((await call(decisionPath,{decision:'APPROVE',consentVerified:true},a.token)).status,403);
+   assert.equal((await call(decisionPath,{decision:'APPROVE'},adminToken)).status,400);
+   assert.equal((await call(worker+'/claim',{},cloud.data.token)).data.task,null);
+   assert.equal((await call(decisionPath,{decision:'APPROVE',consentVerified:true},adminToken)).status,201);
+   assert.equal((await call(worker+'/claim',{},cloud.data.token)).data.task,null);
+   assert.equal((await call(decisionPath,{decision:'DONE'},adminToken)).data.status,'SUCCEEDED');
+   assert.equal((await call(employeePath+'/tasks',{...contactInput,operation:'MESSAGE'},adminToken)).status,409);
+   const optedOut=await call(employeePath+'/tasks',{...contactInput,contactRef:'crm-optout'},adminToken);
+   assert.equal((await call(employeePath+'/tasks/'+optedOut.data.id+'/decision',{decision:'OPT_OUT'},adminToken)).status,201);
+   assert.equal((await call(employeePath+'/tasks',{...contactInput,contactRef:'crm-optout'},adminToken)).status,409);
+
+   const automatic=await call(employeePath+'/tasks',{...find,autoProfile:true},adminToken);
+   assert.equal(automatic.status,201);
+   const autoLease=(await call(worker+'/claim',{},cloud.data.token)).data.task;
+   assert.equal(autoLease.id,automatic.data.id);
+   assert.equal((await call(worker+'/'+autoLease.id+'/finish',{
+     leaseUntil:autoLease.leaseUntil,candidates:['fixture-3','fixture-1','fixture-4','fixture-5'],
+   },cloud.data.token)).status,201);
+   const snapshot=(await call(employeeList,undefined,adminToken)).data;
+   assert.deepEqual(snapshot.tasks.filter(task=>task.payload.sourceId===automatic.data.id)
+     .map(task=>task.payload.profileId).sort(),['fixture-3','fixture-4']);
+   assert.deepEqual(snapshot.tasks.find(task=>task.id===lease.id).result.candidates,['fixture-1','fixture-2']);
+   assert.ok(snapshot.tasks.find(task=>task.id===profileLease.id).result.profile.score > 0);
+   assert.equal(snapshot.audit.filter(entry=>entry.entityId===contactTask.data.id && entry.action==='EMPLOYEE_APPROVE').length,1);
+   assert.ok(!(await call('/tenants/operations',undefined,a.token,a.tenant)).data.some(task=>task.id===contactTask.data.id));
+   assert.equal((await call(employeePath+'/devices/'+cloud.data.id+'/revoke',{},adminToken)).status,201);
+   assert.equal((await call(worker+'/claim',{},cloud.data.token)).status,401);
+   console.log('AI employee authorization, browser leases, audit, deduplication and manual contact checks passed');
  } finally { await db.user.delete({where:{id:admin.id}}); }
  console.log('Platform admin authorization checks passed');
  console.log('Authentication, invitation, role and tenant isolation checks passed');

@@ -1,6 +1,7 @@
 'use client';
 
 import { type FormEvent, useState } from 'react';
+import { Employees } from './employees';
 
 type Tenant = { id: string; name: string; createdAt: string; _count: { members: number } };
 const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
@@ -11,6 +12,7 @@ export default function PlatformPage() {
   const [next, setNext] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [tenantId, setTenantId] = useState('');
 
   async function load(after?: string, accessToken = token) {
     setBusy(true);
@@ -30,6 +32,7 @@ export default function PlatformPage() {
       if (page.items.length === 0) setNotice('暂无商户。');
     } catch (error) {
       setTenants([]);
+      setTenantId('');
       setNext(null);
       setNotice(error instanceof Error ? error.message : '商户列表加载失败。');
     } finally {
@@ -61,6 +64,7 @@ export default function PlatformPage() {
 
   function signOut() {
     setToken('');
+    setTenantId('');
     setTenants([]);
     setNext(null);
     setNotice('');
@@ -81,10 +85,11 @@ export default function PlatformPage() {
       {tenants.length > 0 && <table>
         <caption>商户列表</caption>
         <thead><tr><th scope="col">名称</th><th scope="col">商户 ID</th><th scope="col">成员数</th><th scope="col">创建日期</th></tr></thead>
-        <tbody>{tenants.map(tenant => <tr key={tenant.id}><td>{tenant.name}</td><td>{tenant.id}</td>
+        <tbody>{tenants.map(tenant => <tr key={tenant.id}><td><button type="button" onClick={() => setTenantId(tenant.id)}>{tenant.name}</button></td><td>{tenant.id}</td>
           <td>{tenant._count.members}</td><td>{tenant.createdAt.slice(0, 10)}</td></tr>)}</tbody>
       </table>}
       {next && <button type="button" className="btn" disabled={busy} onClick={() => void load(next)}>下一页</button>}
     </section>
+    {tenantId && <Employees key={tenantId} api={api} token={token} tenantId={tenantId} />}
   </main>;
 }
