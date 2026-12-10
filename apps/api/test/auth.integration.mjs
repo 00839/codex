@@ -95,7 +95,7 @@ try {
  const browserTasks='/devices/browser-tasks';
  const claimPath=devicePath+'/browser-tasks/claim';
  const deviceToken=enrollment.data.token;
- const request={deviceId:enrollment.data.id,scheduledAt:new Date(Date.now()+3600000).toISOString()};
+ const request={deviceId:enrollment.data.id,repeatDaily:true,scheduledAt:new Date(Date.now()+3600000).toISOString()};
  assert.equal((await call(browserTasks,request,b.token,b.tenant)).status,404);
  const planned=await call(browserTasks,request,a.token,a.tenant);
  assert.equal(planned.status,201);
@@ -111,7 +111,14 @@ try {
  assert.equal((await call(finishPath,finish,deviceToken)).status,201);
  assert.equal((await call(finishPath,finish,deviceToken)).status,409);
  const visibleTasks=await call(browserTasks,undefined,a.token,a.tenant);
- assert.equal(visibleTasks.data.tasks[0].result.title,finish.title);
+ assert.equal(visibleTasks.data.tasks.find(task=>task.id===planned.data.id).result.title,finish.title);
+ const nextRuns=visibleTasks.data.tasks.filter(task=>task.status==='QUEUED');
+ assert.equal(nextRuns.length,1);
+ assert.ok(new Date(nextRuns[0].scheduledAt) > new Date());
+ const cancelPath=browserTasks+'/'+nextRuns[0].id+'/cancel';
+ assert.equal((await call(cancelPath,{},b.token,b.tenant)).status,404);
+ assert.equal((await call(cancelPath,{},a.token,a.tenant)).status,201);
+ assert.equal((await call(cancelPath,{},a.token,a.tenant)).status,409);
  assert.equal((await call(browserTasks,undefined,b.token,b.tenant)).data.tasks.length,0);
  assert.equal((await call(devicePath+'/revoke',{},b.token,b.tenant)).status,404);
  assert.equal((await call(devicePath+'/revoke',{},a.token,a.tenant)).status,201);

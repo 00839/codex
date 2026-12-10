@@ -5,6 +5,7 @@ import { membership } from './auth';
 
 const db = new PrismaClient();
 const browserKind = 'LOCAL_BROWSER_SNAPSHOT';
+const dayMs = 24 * 60 * 60 * 1000;
 const taskSelect = { id: true, deviceId: true, scheduledAt: true, status: true, result: true } as const;
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -56,10 +57,12 @@ export class DevicesController {
 
   @Post('browser-tasks')
   async schedule(@Headers('authorization') auth: string, @Headers('x-tenant-id') tenantId: string,
-    @Body() body: { deviceId?: unknown; scheduledAt?: unknown } | undefined) {
+    @Body() body: { deviceId?: unknown; scheduledAt?: unknown; repeatDaily?: unknown } | undefined) {
     await membership(auth, tenantId, ['OWNER', 'ADMIN', 'MANAGER']);
     const deviceId = body?.deviceId;
     const raw = body?.scheduledAt;
+    const repeatDaily = body?.repeatDaily;
+    if (repeatDaily !== undefined && typeof repeatDaily !== 'boolean') throw new BadRequestException('Invalid recurrence');
     if (typeof deviceId !== 'string' || !deviceId || deviceId.length > 64 ||
         (raw !== undefined && (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(raw)))) {
       throw new BadRequestException('Invalid device or schedule');
@@ -70,7 +73,18 @@ export class DevicesController {
     }
     const device = await db.device.findFirst({ where: { id: deviceId, tenantId, status: 'ACTIVE' }, select: { id: true } });
     if (!device) throw new NotFoundException();
-    return db.workTask.create({ data: { tenantId, deviceId, kind: browserKind, scheduledAt, payload: {} }, select: taskSelect });
+    return db.workTask.create({ data: { tenantId, deviceId, kind: browserKind, scheduledAt, payload: { repeatDaily: repeatDaily === true } }, select: taskSelect });
+  }
+
+  @Post('browser-tasks/:taskId/cancel')
+  async cancel(@Headers('authorization') auth: string, @Headers('x-tenant-id') tenantId: string,
+    @Param('taskId') taskId: string) {
+    await membership(auth, tenantId, ['OWNER', 'ADMIN', 'MANAGER']);
+    const where = { id: taskId, tenantId, kind: browserKind };
+    const updated = await db.workTask.updateMany({ where: { ...where, status: 'QUEUED' }, data: { status: 'CANCELLED' } });
+    if (updated.count) return { cancelled: true };
+    if (!await db.workTask.count({ where })) throw new NotFoundException();
+    throw new ConflictException('Only queued tasks can be cancelled');
   }
 
   @Post(':id/browser-tasks/claim')
@@ -117,6 +131,15 @@ export class DevicesController {
         data: { status: failed ? 'FAILED' : 'SUCCEEDED', result, leaseUntil: null },
       });
       if (!updated.count) throw new ConflictException('Task lease expired or already completed');
+      const payload = task.payload;
+      if (payload && typeof payload === 'object' && !Array.isArray(payload) && payload.repeatDaily === true) {
+        const elapsed = now.getTime() - task.scheduledAt.getTime();
+        const next = task.scheduledAt.getTime() + (Math.floor(elapsed / dayMs) + 1) * dayMs;
+        await tx.workTask.create({
+          data: { tenantId: task.tenantId, deviceId: id, kind: browserKind,
+            scheduledAt: new Date(next), payload: { repeatDaily: true } },
+        });
+      }
       return { saved: true };
     });
   }

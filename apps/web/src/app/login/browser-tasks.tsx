@@ -80,6 +80,7 @@ export function BrowserTasks({ token, tenantId, role }: { token: string; tenantI
     try {
       await request('/devices/browser-tasks', {
         deviceId: fields.get('deviceId'),
+        repeatDaily: fields.has('repeatDaily'),
         ...(time ? { scheduledAt: new Date(String(time)).toISOString() } : {}),
       });
       form.reset();
@@ -87,6 +88,18 @@ export function BrowserTasks({ token, tenantId, role }: { token: string; tenantI
       await refresh();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '任务安排失败。');
+    } finally { setBusy(false); }
+  }
+
+  async function cancel(taskId: string) {
+    setBusy(true);
+    setNotice('');
+    try {
+      await request('/devices/browser-tasks/' + encodeURIComponent(taskId) + '/cancel', {});
+      setNotice('已取消这项排程。');
+      await refresh();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : '取消任务失败。');
     } finally { setBusy(false); }
   }
 
@@ -107,6 +120,7 @@ export function BrowserTasks({ token, tenantId, role }: { token: string; tenantI
         {devices.map(device => <option key={device.id} value={device.id}>{device.name}</option>)}
       </select></label>
       <label>执行时间 <input type="datetime-local" name="scheduledAt" /></label>
+      <label><input type="checkbox" name="repeatDaily" /> 每 24 小时重复</label>
       <p>留空立即排队。任务读取指定抖音标签页的标题。</p>
       <button className="btn" disabled={busy || !devices.length}>安排标题采集</button>
     </form>
@@ -114,6 +128,7 @@ export function BrowserTasks({ token, tenantId, role }: { token: string; tenantI
     {tasks.length > 0 && <ul>{tasks.map(task => <li key={task.id}>
       {new Date(task.scheduledAt).toLocaleString()} · {statusLabels[task.status] ?? task.status}
       {task.result?.title && ' · ' + task.result.title}
+      {task.status === 'QUEUED' && <button type="button" disabled={busy} onClick={() => void cancel(task.id)}>取消</button>}
       {task.result?.error && ' · ' + (errors[task.result.error] ?? task.result.error)}
     </li>)}</ul>}
   </section>;
