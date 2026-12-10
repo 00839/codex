@@ -11,7 +11,7 @@ type Store = { id: string; name: string; status: string; _count: { products: num
 type Workspace = {
   shops: Store[];
   members: { role: string; user: { email: string } }[];
-  tasks: { id: string; shopId: string; entityType: string; source: string; status: string; updatedAt: string }[];
+  tasks: { id: string; shopId: string; entityType: string; source: string; status: string; updatedAt: string; error: string | null }[];
 };
 type Product = {
   externalId: string; title: string; status: string;
@@ -33,6 +33,7 @@ async function get<T>(path: string, signal: AbortSignal): Promise<T> {
 
 export function DashboardData({ section }: { section: Section }) {
   const [state, setState] = useState<{ path: string; workspace: Workspace }>();
+  const [refresh, setRefresh] = useState(0);
   const [shopId, setShopId] = useState("");
   const [productList, setProductList] = useState<{ shopId: string; rows: Product[] }>();
   const [loadError, setLoadError] = useState("");
@@ -41,6 +42,7 @@ export function DashboardData({ section }: { section: Section }) {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    setLoadError("");
     void (async () => {
       try {
         const account = await get<{ memberships: { tenant: { id: string } }[] }>("auth/me", signal);
@@ -54,7 +56,7 @@ export function DashboardData({ section }: { section: Section }) {
       }
     })();
     return () => controller.abort();
-  }, []);
+  }, [refresh]);
 
   const shop = state?.workspace.shops.find(item => item.id === shopId) ?? state?.workspace.shops[0];
   const path = state?.path;
@@ -107,6 +109,10 @@ export function DashboardData({ section }: { section: Section }) {
       : workspace.tasks.map(task => <li key={task.id}>
         {workspace.shops.find(item => item.id === task.shopId)?.name ?? task.shopId} · {label(task.entityType)}
         {" · "}{label(task.source)} · {label(task.status)} · {new Date(task.updatedAt).toLocaleString()}
+        {task.error && <div>{task.error}</div>}
       </li>);
-  return <section className="panel">{rows.length ? <ul className="todo">{rows}</ul> : <p>暂无记录。</p>}</section>;
+  return <section className="panel">
+    {section === "sync" && <button type="button" className="outline-button" onClick={() => setRefresh(value => value + 1)}>刷新记录</button>}
+    {rows.length ? <ul className="todo">{rows}</ul> : <p>暂无记录。</p>}
+  </section>;
 }
