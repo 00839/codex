@@ -6,12 +6,13 @@ type Device = { id: string; name: string; lastSeenAt: string | null };
 type Task = { id: string; deviceId: string; status: string; scheduledAt: string; result: { title?: string; error?: string } | null };
 const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 const statusLabels: Record<string, string> = { QUEUED: '等待执行', RUNNING: '执行中', SUCCEEDED: '已完成', FAILED: '失败', CANCELLED: '已取消' };
-const errors: Record<string, string> = { PAGE_UNAVAILABLE: '请打开一个商家页面标签页', BROWSER_UNAVAILABLE: '本机浏览器连接失败' };
+const errors: Record<string, string> = { PAGE_UNAVAILABLE: '请打开一个抖音页面标签页', BROWSER_UNAVAILABLE: '本机浏览器连接失败' };
 
-export function BrowserTasks({ token, tenantId }: { token: string; tenantId: string }) {
+export function BrowserTasks({ token, tenantId, role }: { token: string; tenantId: string; role: string }) {
   const [devices, setDevices] = useState<Device[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [notice, setNotice] = useState('');
+  const [enrollment, setEnrollment] = useState<{ id: string; token: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function request(path: string, body?: unknown) {
@@ -53,6 +54,22 @@ export function BrowserTasks({ token, tenantId }: { token: string; tenantId: str
     return () => { active = false; window.clearInterval(timer); };
   }, [token, tenantId]);
 
+  async function enroll(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    setBusy(true);
+    setNotice('');
+    setEnrollment(null);
+    try {
+      const name = new FormData(form).get('deviceName');
+      setEnrollment(await request('/devices', { name }) as { id: string; token: string });
+      form.reset();
+      await refresh();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : '设备登记失败。');
+    } finally { setBusy(false); }
+  }
+
   async function schedule(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -74,14 +91,23 @@ export function BrowserTasks({ token, tenantId }: { token: string; tenantId: str
   }
 
   return <section>
-    <h2>本机浏览器任务</h2>
+    <h2>本机抖音网页任务</h2>
+    {['OWNER', 'ADMIN'].includes(role) && <form onSubmit={enroll}>
+      <label>电脑名称 <input name="deviceName" required maxLength={100} /></label>
+      <button type="submit" disabled={busy}>登记电脑</button>
+    </form>}
+    {enrollment && <div>
+      <p>设备 ID <code>{enrollment.id}</code></p>
+      <label>设备令牌（仅在本次登记后显示） <input readOnly value={enrollment.token} /></label>
+      <button type="button" onClick={() => setEnrollment(null)}>清除令牌显示</button>
+    </div>}
     <form onSubmit={schedule}>
       <label>执行电脑 <select name="deviceId" required defaultValue="">
         <option value="" disabled>选择设备</option>
         {devices.map(device => <option key={device.id} value={device.id}>{device.name}</option>)}
       </select></label>
       <label>执行时间 <input type="datetime-local" name="scheduledAt" /></label>
-      <p>留空立即排队。任务读取指定商家标签页的标题。</p>
+      <p>留空立即排队。任务读取指定抖音标签页的标题。</p>
       <button className="btn" disabled={busy || !devices.length}>安排标题采集</button>
     </form>
     <p role="status">{notice}</p>
