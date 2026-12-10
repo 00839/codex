@@ -4,6 +4,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -32,16 +33,12 @@ jobs:
       - run: pnpm --filter @saas/database exec prisma validate
         env:
           DATABASE_URL: postgresql://saas:saas_dev_password@localhost:5432/creator_saas?schema=public
-      - run: pnpm --filter @saas/database exec prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > /tmp/initial.sql
-      - run: mkdir -p packages/database/prisma/migrations/20261209000000_init && cp /tmp/initial.sql packages/database/prisma/migrations/20261209000000_init/migration.sql && printf 'provider = "postgresql"\n' > packages/database/prisma/migrations/migration_lock.toml
       - run: pnpm --filter @saas/database exec prisma migrate deploy
-      - uses: actions/upload-artifact@v4
-        with:
-          name: initial-migration
-          path: packages/database/prisma/migrations/
       - run: pnpm -r build
+      - run: node apps/windows-device/profile-fields.test.mjs
       - name: Authentication integration tests
         env:
+          PLATFORM_ADMIN_USER_ID: ci-platform-admin
           JWT_ACCESS_SECRET: ci-only-test-secret-not-for-production-123456789
         run: |
           pnpm --filter @saas/api exec node dist/main.js > /tmp/api.log 2>&1 &
