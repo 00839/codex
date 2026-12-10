@@ -87,6 +87,14 @@ try {
  assert.equal(completedReview.status,201);
  assert.deepEqual(completedReview.data.result,{qualified:true,notes:'已复核'});
  assert.equal((await call(completeReview,{qualified:false},a.token,a.tenant)).status,409);
+ const enrollment=await call('/devices',{name:'Windows fixture'},a.token,a.tenant);
+ assert.equal(enrollment.status,201);
+ const devicePath='/devices/'+enrollment.data.id;
+ assert.equal((await call(devicePath+'/heartbeat',{},a.token)).status,401);
+ assert.equal((await call(devicePath+'/heartbeat',{},enrollment.data.token)).status,201);
+ assert.equal((await call(devicePath+'/revoke',{},b.token,b.tenant)).status,404);
+ assert.equal((await call(devicePath+'/revoke',{},a.token,a.tenant)).status,201);
+ assert.equal((await call(devicePath+'/heartbeat',{},enrollment.data.token)).status,401);
  const keyword={term:'  美妆  ',category:'护肤'};
  const savedKeyword=await call('/tenants/keywords',keyword,a.token,a.tenant);
  assert.equal(savedKeyword.status,201);
