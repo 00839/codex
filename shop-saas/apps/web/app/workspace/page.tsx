@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useState } from "react";
 import styles from "./workspace.module.css";
 
 type Membership = { tenant: { id: string; name: string }; role: string };
-type Account = { email: string; memberships: Membership[] };
+type Account = { email: string; memberships: Membership[]; local: boolean };
 type Product = {
   externalId: string;
   title: string;
@@ -130,7 +130,8 @@ export default function WorkspacePage() {
   return <main className={styles.shell}>
     <header className={styles.header}>
       <Link href="/demo">经营数据演示</Link>
-      {account && <div>{account.email} <button disabled={pending} onClick={() => void run(async () => {
+      {account?.local && <span>本机工作空间</span>}
+      {account && !account.local && <div>{account.email} <button disabled={pending} onClick={() => void run(async () => {
         await api("auth/logout", {});
         setAccount(null);
         setSpace(undefined);
@@ -168,7 +169,7 @@ export default function WorkspacePage() {
       </form>
     </section>}
     {account && <>
-      {codes.invite && <section className={styles.card}><h2>员工邀请</h2>
+      {!account.local && codes.invite && <section className={styles.card}><h2>员工邀请</h2>
         <button disabled={pending} onClick={() => void run(async () => {
           const result = await api<{ message: string }>("workspaces/" + encodeURIComponent(codes.tenant) + "/invitations/accept", { token: codes.invite });
           await reloadAccount();

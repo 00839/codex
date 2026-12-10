@@ -4,6 +4,7 @@ import {
 import { Prisma } from "@prisma/client";
 import type { Request, Response } from "express";
 import { Database } from "./database";
+import { localOwnerEmail } from "./local-workspace";
 import { digest, email, hashPassword, matchesPassword, password, sendLink, text, token } from "./security";
 
 const cookieName = "shop_session";
@@ -16,6 +17,14 @@ function sessionDigest(req: Request) {
 }
 
 export async function currentUser(db: Database, req: Request) {
+  if (localOwnerEmail) {
+    const owner = await db.user.findUnique({
+      where: { email: localOwnerEmail },
+      select: { id: true, email: true, verifiedAt: true },
+    });
+    if (!owner?.verifiedAt) throw new UnauthorizedException("本机工作空间身份未配置");
+    return owner;
+  }
   const session = await db.accountToken.findFirst({
     where: { digest: sessionDigest(req), purpose: "SESSION", expiresAt: { gt: new Date() } },
     select: { user: { select: { id: true, email: true, verifiedAt: true } } },
@@ -95,7 +104,7 @@ export class AuthController {
         orderBy: { createdAt: "asc" },
       });
     });
-    return { email: user.email, memberships };
+    return { email: user.email, memberships, local: Boolean(localOwnerEmail) };
   }
 }
 
