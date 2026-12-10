@@ -76,7 +76,7 @@ export default function PlatformPage() {
         <label>邮箱 <input name="email" type="email" autoComplete="username" required disabled={busy} /></label>
         <label>密码 <input name="password" type="password" autoComplete="current-password" required disabled={busy} /></label>
         <button className="btn" disabled={busy}>登录平台管理</button>
-      </form>
+      </form>}
       <p role="status">{busy ? '正在加载商户。' : notice}</p>
       {tenants.length > 0 && <table>
         <caption>商户列表</caption>
