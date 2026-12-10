@@ -3,7 +3,6 @@
 param(
     [Parameter(Mandatory)][uri]$ApiUrl,
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9]{1,64}$')][string]$DeviceId,
-    [Parameter(Mandatory)][uri]$MerchantOrigin,
     [ValidateRange(1024, 65535)][int]$BrowserPort = 9222,
     [switch]$Once
 )
@@ -13,16 +12,10 @@ if (!$ApiUrl.IsAbsoluteUri -or ($ApiUrl.Scheme -ne 'https' -and !($ApiUrl.Scheme
     $ApiUrl.UserInfo -or $ApiUrl.Query -or $ApiUrl.Fragment) {
     throw 'Specify an HTTPS API URL or a local HTTP API URL.'
 }
-if (!$MerchantOrigin.IsAbsoluteUri -or $MerchantOrigin.Scheme -ne 'https' -or $MerchantOrigin.UserInfo -or
-    $MerchantOrigin.AbsolutePath -ne '/' -or $MerchantOrigin.Query -or $MerchantOrigin.Fragment) {
-    throw 'Specify the HTTPS origin of the merchant tab.'
-}
 
 $secureToken = Read-Host 'Device token' -AsSecureString
 $credential = [System.Net.NetworkCredential]::new('', $secureToken)
 $api = '{0}/devices/{1}/browser-tasks' -f $ApiUrl.AbsoluteUri.TrimEnd('/'), $DeviceId
-$browser = 'http://127.0.0.1:{0}/json/list' -f $BrowserPort
-$merchant = $MerchantOrigin.GetLeftPart([System.UriPartial]::Authority)
 
 do {
     try {
@@ -31,18 +24,11 @@ do {
         if ($claim.task) {
             $report = @{ leaseUntil = $claim.task.leaseUntil }
             try {
-                $tabs = Invoke-RestMethod -Uri $browser -MaximumRedirection 0 -TimeoutSec 10
-                $matches = @($tabs | Where-Object {
-                    $url = $null
-                    $_.type -eq 'page' -and [uri]::TryCreate($_.url, [UriKind]::Absolute, [ref]$url) -and
-                    $url.GetLeftPart([System.UriPartial]::Authority) -eq $merchant -and $_.title -and $_.title.Trim()
-                })
-                if ($matches.Count -eq 1) {
-                    $title = $matches[0].title.Trim()
-                    $report.title = $title.Substring(0, [Math]::Min(300, $title.Length))
-                } else {
-                    $report.error = 'PAGE_UNAVAILABLE'
-                }
+                $collector = Join-Path $PSScriptRoot 'douyin-profile.mjs'
+                $outcome = (& node $collector $BrowserPort | Out-String) | ConvertFrom-Json
+                if ($LASTEXITCODE -ne 0 -or !$outcome) { throw 'Profile collector failed' }
+                if ($outcome.profile) { $report.profile = $outcome.profile }
+                else { $report.error = $outcome.error }
             } catch {
                 $report.error = 'BROWSER_UNAVAILABLE'
             }

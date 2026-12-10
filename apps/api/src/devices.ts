@@ -110,13 +110,21 @@ export class DevicesController {
 
   @Post(':id/browser-tasks/:taskId/finish')
   async finish(@Headers('authorization') auth: string, @Param('id') id: string, @Param('taskId') taskId: string,
-    @Body() body: { leaseUntil?: unknown; title?: unknown; error?: unknown } | undefined) {
+    @Body() body: { leaseUntil?: unknown; title?: unknown; profile?: { nickname?: unknown; region?: unknown; followers?: unknown }; error?: unknown } | undefined) {
     const credentialHash = this.deviceHash(auth);
     const lease = typeof body?.leaseUntil === 'string' ? new Date(body.leaseUntil) : new Date(NaN);
     const title = typeof body?.title === 'string' ? body.title.trim() : '';
+    const input = body?.profile;
+    const nickname = typeof input?.nickname === 'string' ? input.nickname.trim() : '';
+    const region = input?.region;
+    const followers = input?.followers;
+    const profileValid = !!nickname && nickname.length <= 100 &&
+      (region === null || (typeof region === 'string' && region.trim().length > 0 && region.length <= 40)) &&
+      (followers === null || (typeof followers === 'string' && /^\d[\d,，]*(?:\.\d+)?(?:\s*[万亿])?\+?$/.test(followers) && followers.length <= 30));
     const error = body?.error;
     const failed = error === 'PAGE_UNAVAILABLE' || error === 'BROWSER_UNAVAILABLE';
-    if (!Number.isFinite(lease.getTime()) || (failed ? body?.title !== undefined : error !== undefined || !title || title.length > 300)) {
+    if (!Number.isFinite(lease.getTime()) || (failed ? body?.title !== undefined || input !== undefined :
+      error !== undefined || (input !== undefined ? !profileValid || body?.title !== undefined : !title || title.length > 300))) {
       throw new BadRequestException('Invalid browser result');
     }
     return db.$transaction(async tx => {
@@ -125,7 +133,9 @@ export class DevicesController {
       if (!active.count) throw new UnauthorizedException();
       const task = await tx.workTask.findFirst({ where: { id: taskId, deviceId: id, kind: browserKind } });
       if (!task) throw new NotFoundException();
-      const result = failed ? { error: String(error) } : { title };
+      const result = failed ? { error: String(error) } : input !== undefined
+        ? { profile: { nickname, region: typeof region === 'string' ? region.trim() : null, followers: typeof followers === 'string' ? followers : null } }
+        : { title };
       const updated = await tx.workTask.updateMany({
         where: { id: taskId, deviceId: id, kind: browserKind, status: 'RUNNING', leaseUntil: { equals: lease, gt: now } },
         data: { status: failed ? 'FAILED' : 'SUCCEEDED', result, leaseUntil: null },

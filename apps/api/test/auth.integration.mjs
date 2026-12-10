@@ -106,12 +106,13 @@ try {
  assert.equal(claimed.length,1);
  assert.equal(claimed[0].data.task.id,planned.data.id);
  const finishPath=devicePath+'/browser-tasks/'+planned.data.id+'/finish';
- const finish={leaseUntil:claimed[0].data.task.leaseUntil,title:'测试商家工作台'};
+ const finish={leaseUntil:claimed[0].data.task.leaseUntil,profile:{nickname:'测试达人',region:'浙江 杭州',followers:'12.3万'}};
  assert.equal((await call(finishPath,{...finish,leaseUntil:new Date(0).toISOString()},deviceToken)).status,409);
+ assert.equal((await call(finishPath,{...finish,profile:{...finish.profile,followers:'不正确'}},deviceToken)).status,400);
  assert.equal((await call(finishPath,finish,deviceToken)).status,201);
  assert.equal((await call(finishPath,finish,deviceToken)).status,409);
  const visibleTasks=await call(browserTasks,undefined,a.token,a.tenant);
- assert.equal(visibleTasks.data.tasks.find(task=>task.id===planned.data.id).result.title,finish.title);
+ assert.deepEqual(visibleTasks.data.tasks.find(task=>task.id===planned.data.id).result.profile,finish.profile);
  const nextRuns=visibleTasks.data.tasks.filter(task=>task.status==='QUEUED');
  assert.equal(nextRuns.length,1);
  assert.ok(new Date(nextRuns[0].scheduledAt) > new Date());

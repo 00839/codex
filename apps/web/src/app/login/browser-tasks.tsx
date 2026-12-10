@@ -3,10 +3,10 @@
 import { type FormEvent, useEffect, useState } from 'react';
 
 type Device = { id: string; name: string; lastSeenAt: string | null };
-type Task = { id: string; deviceId: string; status: string; scheduledAt: string; result: { title?: string; error?: string } | null };
+type Task = { id: string; deviceId: string; status: string; scheduledAt: string; result: { title?: string; profile?: { nickname: string; region: string | null; followers: string | null }; error?: string } | null };
 const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 const statusLabels: Record<string, string> = { QUEUED: '等待执行', RUNNING: '执行中', SUCCEEDED: '已完成', FAILED: '失败', CANCELLED: '已取消' };
-const errors: Record<string, string> = { PAGE_UNAVAILABLE: '请打开一个抖音页面标签页', BROWSER_UNAVAILABLE: '本机浏览器连接失败' };
+const errors: Record<string, string> = { PAGE_UNAVAILABLE: '请打开一个可读取的抖音达人主页标签页', BROWSER_UNAVAILABLE: '本机浏览器连接失败' };
 
 export function BrowserTasks({ token, tenantId, role }: { token: string; tenantId: string; role: string }) {
   const [devices, setDevices] = useState<Device[]>([]);
@@ -121,12 +121,17 @@ export function BrowserTasks({ token, tenantId, role }: { token: string; tenantI
       </select></label>
       <label>执行时间 <input type="datetime-local" name="scheduledAt" /></label>
       <label><input type="checkbox" name="repeatDaily" /> 每 24 小时重复</label>
-      <p>留空立即排队。任务读取指定抖音标签页的标题。</p>
-      <button className="btn" disabled={busy || !devices.length}>安排标题采集</button>
+      <p>留空立即排队。任务读取当前打开的抖音达人主页。</p>
+      <button className="btn" disabled={busy || !devices.length}>安排达人采集</button>
     </form>
     <p role="status">{notice}</p>
     {tasks.length > 0 && <ul>{tasks.map(task => <li key={task.id}>
       {new Date(task.scheduledAt).toLocaleString()} · {statusLabels[task.status] ?? task.status}
+      {task.result?.profile && <dl>
+        <dt>达人昵称</dt><dd>{task.result.profile.nickname}</dd>
+        <dt>主页地区</dt><dd>{task.result.profile.region ?? '未显示'}</dd>
+        <dt>粉丝数</dt><dd>{task.result.profile.followers ?? '未显示'}</dd>
+      </dl>}
       {task.result?.title && ' · ' + task.result.title}
       {task.status === 'QUEUED' && <button type="button" disabled={busy} onClick={() => void cancel(task.id)}>取消</button>}
       {task.result?.error && ' · ' + (errors[task.result.error] ?? task.result.error)}
