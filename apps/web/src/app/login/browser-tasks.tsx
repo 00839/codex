@@ -1,0 +1,94 @@
+'use client';
+
+import { type FormEvent, useEffect, useState } from 'react';
+
+type Device = { id: string; name: string; lastSeenAt: string | null };
+type Task = { id: string; deviceId: string; status: string; scheduledAt: string; result: { title?: string; error?: string } | null };
+const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
+const statusLabels: Record<string, string> = { QUEUED: '等待执行', RUNNING: '执行中', SUCCEEDED: '已完成', FAILED: '失败', CANCELLED: '已取消' };
+const errors: Record<string, string> = { PAGE_UNAVAILABLE: '请打开一个商家页面标签页', BROWSER_UNAVAILABLE: '本机浏览器连接失败' };
+
+export function BrowserTasks({ token, tenantId }: { token: string; tenantId: string }) {
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function request(path: string, body?: unknown) {
+    const response = await fetch(api + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'x-tenant-id': tenantId, 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    if (!response.ok) throw new Error('任务请求失败（' + response.status + '）');
+    return response.json();
+  }
+
+  async function refresh() {
+    const data = await request('/devices/browser-tasks') as { devices: Device[]; tasks: Task[] };
+    setDevices(data.devices);
+    setTasks(data.tasks);
+  }
+
+  useEffect(() => {
+    let active = true;
+    let pending = false;
+    async function poll() {
+      if (pending) return;
+      pending = true;
+      try {
+        const response = await fetch(api + '/devices/browser-tasks', {
+          headers: { Authorization: 'Bearer ' + token, 'x-tenant-id': tenantId }, cache: 'no-store',
+        });
+        if (!response.ok) throw new Error();
+        const data = await response.json() as { devices: Device[]; tasks: Task[] };
+        if (active) { setDevices(data.devices); setTasks(data.tasks); }
+      } catch {
+        if (active) setNotice('任务状态刷新失败，请检查登录状态。');
+      } finally { pending = false; }
+    }
+    void poll();
+    const timer = window.setInterval(poll, 15000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [token, tenantId]);
+
+  async function schedule(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const time = fields.get('scheduledAt');
+    setBusy(true);
+    setNotice('');
+    try {
+      await request('/devices/browser-tasks', {
+        deviceId: fields.get('deviceId'),
+        ...(time ? { scheduledAt: new Date(String(time)).toISOString() } : {}),
+      });
+      form.reset();
+      setNotice('任务已加入队列。');
+      await refresh();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : '任务安排失败。');
+    } finally { setBusy(false); }
+  }
+
+  return <section>
+    <h2>本机浏览器任务</h2>
+    <form onSubmit={schedule}>
+      <label>执行电脑 <select name="deviceId" required defaultValue="">
+        <option value="" disabled>选择设备</option>
+        {devices.map(device => <option key={device.id} value={device.id}>{device.name}</option>)}
+      </select></label>
+      <label>执行时间 <input type="datetime-local" name="scheduledAt" /></label>
+      <p>留空立即排队。任务读取指定商家标签页的标题。</p>
+      <button className="btn" disabled={busy || !devices.length}>安排标题采集</button>
+    </form>
+    <p role="status">{notice}</p>
+    {tasks.length > 0 && <ul>{tasks.map(task => <li key={task.id}>
+      {new Date(task.scheduledAt).toLocaleString()} · {statusLabels[task.status] ?? task.status}
+      {task.result?.title && ' · ' + task.result.title}
+      {task.result?.error && ' · ' + (errors[task.result.error] ?? task.result.error)}
+    </li>)}</ul>}
+  </section>;
+}

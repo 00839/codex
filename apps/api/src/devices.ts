@@ -1,9 +1,12 @@
-import { BadRequestException, Body, ConflictException, Controller, Headers, NotFoundException, Param, Post, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, Headers, NotFoundException, Param, Post, UnauthorizedException } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import { membership } from './auth';
 
 const db = new PrismaClient();
+const browserKind = 'LOCAL_BROWSER_SNAPSHOT';
+const taskSelect = { id: true, deviceId: true, scheduledAt: true, status: true, result: true } as const;
+
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
 @Controller('devices')
@@ -39,6 +42,88 @@ export class DevicesController {
     });
     if (updated.count !== 1) throw new UnauthorizedException();
     return { receivedAt };
+  }
+
+  @Get('browser-tasks')
+  async browserTasks(@Headers('authorization') auth: string, @Headers('x-tenant-id') tenantId: string) {
+    await membership(auth, tenantId, ['OWNER', 'ADMIN', 'MANAGER']);
+    const [devices, tasks] = await Promise.all([
+      db.device.findMany({ where: { tenantId, status: 'ACTIVE' }, select: { id: true, name: true, lastSeenAt: true } }),
+      db.workTask.findMany({ where: { tenantId, kind: browserKind }, orderBy: { createdAt: 'desc' }, take: 50, select: taskSelect }),
+    ]);
+    return { devices, tasks };
+  }
+
+  @Post('browser-tasks')
+  async schedule(@Headers('authorization') auth: string, @Headers('x-tenant-id') tenantId: string,
+    @Body() body: { deviceId?: unknown; scheduledAt?: unknown } | undefined) {
+    await membership(auth, tenantId, ['OWNER', 'ADMIN', 'MANAGER']);
+    const deviceId = body?.deviceId;
+    const raw = body?.scheduledAt;
+    if (typeof deviceId !== 'string' || !deviceId || deviceId.length > 64 ||
+        (raw !== undefined && (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(raw)))) {
+      throw new BadRequestException('Invalid device or schedule');
+    }
+    const scheduledAt = raw === undefined ? new Date() : new Date(raw);
+    if (!Number.isFinite(scheduledAt.getTime()) || (raw !== undefined && scheduledAt.toISOString() !== raw)) {
+      throw new BadRequestException('Invalid scheduled time');
+    }
+    const device = await db.device.findFirst({ where: { id: deviceId, tenantId, status: 'ACTIVE' }, select: { id: true } });
+    if (!device) throw new NotFoundException();
+    return db.workTask.create({ data: { tenantId, deviceId, kind: browserKind, scheduledAt, payload: {} }, select: taskSelect });
+  }
+
+  @Post(':id/browser-tasks/claim')
+  async claim(@Headers('authorization') auth: string, @Param('id') id: string) {
+    const credentialHash = this.deviceHash(auth);
+    return db.$transaction(async tx => {
+      const now = new Date();
+      const active = await tx.device.updateMany({ where: { id, credentialHash, status: 'ACTIVE' }, data: { lastSeenAt: now } });
+      if (!active.count) throw new UnauthorizedException();
+      const where = {
+        deviceId: id, kind: browserKind, scheduledAt: { lte: now },
+        OR: [{ status: 'QUEUED' as const }, { status: 'RUNNING' as const, leaseUntil: { lte: now } }],
+      };
+      const task = await tx.workTask.findFirst({ where, orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }], select: { id: true } });
+      if (!task) return { task: null };
+      const leaseUntil = new Date(now.getTime() + 120000);
+      const updated = await tx.workTask.updateMany({
+        where: { ...where, id: task.id }, data: { status: 'RUNNING', leaseUntil },
+      });
+      return { task: updated.count ? { id: task.id, leaseUntil } : null };
+    });
+  }
+
+  @Post(':id/browser-tasks/:taskId/finish')
+  async finish(@Headers('authorization') auth: string, @Param('id') id: string, @Param('taskId') taskId: string,
+    @Body() body: { leaseUntil?: unknown; title?: unknown; error?: unknown } | undefined) {
+    const credentialHash = this.deviceHash(auth);
+    const lease = typeof body?.leaseUntil === 'string' ? new Date(body.leaseUntil) : new Date(NaN);
+    const title = typeof body?.title === 'string' ? body.title.trim() : '';
+    const error = body?.error;
+    const failed = error === 'PAGE_UNAVAILABLE' || error === 'BROWSER_UNAVAILABLE';
+    if (!Number.isFinite(lease.getTime()) || (failed ? body?.title !== undefined : error !== undefined || !title || title.length > 300)) {
+      throw new BadRequestException('Invalid browser result');
+    }
+    return db.$transaction(async tx => {
+      const now = new Date();
+      const active = await tx.device.updateMany({ where: { id, credentialHash, status: 'ACTIVE' }, data: { lastSeenAt: now } });
+      if (!active.count) throw new UnauthorizedException();
+      const task = await tx.workTask.findFirst({ where: { id: taskId, deviceId: id, kind: browserKind } });
+      if (!task) throw new NotFoundException();
+      const result = failed ? { error: String(error) } : { title };
+      const updated = await tx.workTask.updateMany({
+        where: { id: taskId, deviceId: id, kind: browserKind, status: 'RUNNING', leaseUntil: { equals: lease, gt: now } },
+        data: { status: failed ? 'FAILED' : 'SUCCEEDED', result, leaseUntil: null },
+      });
+      if (!updated.count) throw new ConflictException('Task lease expired or already completed');
+      return { saved: true };
+    });
+  }
+
+  private deviceHash(auth: string) {
+    if (!/^Bearer [A-Za-z0-9_-]{43}$/.test(auth ?? '')) throw new UnauthorizedException();
+    return hash(auth.slice(7));
   }
 
   @Post(':id/revoke')
