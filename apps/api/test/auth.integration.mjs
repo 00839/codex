@@ -40,6 +40,15 @@ try {
  assert.equal((await call('/tenants/members/remove',{userId:newMember.data.id},a.token,a.tenant)).status,201);
  assert.equal((await call('/tenants/summary',undefined,newToken,a.tenant)).status,403);
  assert.ok((await db.auditLog.findMany({where:{tenantId:a.tenant,action:{in:['INVITATION_ACCEPTED','MEMBER_ROLE_CHANGED','MEMBER_REMOVED']}}})).length>=3);
+ const scriptDraft=await call('/tenants/scripts',{title:'合作邀请',body:'您好，想了解您的合作计划。'},a.token,a.tenant);
+ assert.equal(scriptDraft.status,201);
+ assert.equal(scriptDraft.data.status,'DRAFT');
+ const approvePath='/tenants/scripts/'+scriptDraft.data.id+'/approve';
+ assert.equal((await call(approvePath,{},b.token,b.tenant)).status,404);
+ assert.equal((await call(approvePath,{},b.token,a.tenant)).status,403);
+ assert.equal((await call(approvePath,{},a.token,a.tenant)).data.status,'APPROVED');
+ assert.equal((await call(approvePath,{},a.token,a.tenant)).data.status,'APPROVED');
+ assert.equal(await db.auditLog.count({where:{entityId:scriptDraft.data.id,action:'SCRIPT_APPROVED'}}),1);
  const creator={nickname:'达人样例',platformUserId:randomUUID(),followers:'9007199254740993'};
  const createdCreator=await call('/tenants/creators',creator,a.token,a.tenant);
  assert.equal(createdCreator.status,201);
