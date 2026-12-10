@@ -40,6 +40,22 @@ try {
  assert.equal((await call('/tenants/members/remove',{userId:newMember.data.id},a.token,a.tenant)).status,201);
  assert.equal((await call('/tenants/summary',undefined,newToken,a.tenant)).status,403);
  assert.ok((await db.auditLog.findMany({where:{tenantId:a.tenant,action:{in:['INVITATION_ACCEPTED','MEMBER_ROLE_CHANGED','MEMBER_REMOVED']}}})).length>=3);
+ const raceToken='fixture-race-'+randomUUID();
+ const racingInvitation=await db.tenantInvitation.create({data:{
+   tenantId:a.tenant,email:newMemberEmail,role:'MEMBER',createdBy:a.id,expiresAt:new Date(Date.now()+3600000),
+   tokenHash:(await import('node:crypto')).createHash('sha256').update(raceToken).digest('hex'),
+ }});
+ const [raceAccept,raceRevoke]=await Promise.all([
+   call('/auth/accept-invitation',{token:raceToken},newToken),
+   call('/tenants/invitations/revoke',{id:racingInvitation.id},a.token,a.tenant),
+ ]);
+ assert.equal([raceAccept,raceRevoke].filter(result=>result.status===201).length,1);
+ const settledInvitation=await db.tenantInvitation.findUniqueOrThrow({where:{id:racingInvitation.id}});
+ assert.equal(Boolean(settledInvitation.acceptedAt),raceAccept.status===201);
+ assert.equal(Boolean(settledInvitation.revokedAt),raceRevoke.status===201);
+ if (settledInvitation.acceptedAt) {
+   await db.membership.delete({where:{tenantId_userId:{tenantId:a.tenant,userId:newMember.data.id}}});
+ }
  const scriptDraft=await call('/tenants/scripts',{title:'合作邀请',body:'您好，想了解您的合作计划。'},a.token,a.tenant);
  assert.equal(scriptDraft.status,201);
  assert.equal(scriptDraft.data.status,'DRAFT');

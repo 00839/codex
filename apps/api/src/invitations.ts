@@ -61,7 +61,11 @@ export class InvitationController {
       const invitation = await tx.tenantInvitation.findFirst({ where: { id: body.id, tenantId, acceptedAt: null, revokedAt: null } });
       if (!invitation) throw new BadRequestException('Invitation unavailable');
       if (actor.role !== 'OWNER' && invitation.role === 'ADMIN') throw new ForbiddenException();
-      await tx.tenantInvitation.update({ where: { id: invitation.id }, data: { revokedAt: new Date() } });
+      const revoked = await tx.tenantInvitation.updateMany({
+        where: { id: invitation.id, tenantId, acceptedAt: null, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      if (revoked.count !== 1) throw new BadRequestException('Invitation unavailable');
       await tx.auditLog.create({ data: { tenantId, userId: actor.userId, action: 'INVITATION_REVOKED', entity: 'TenantInvitation', entityId: invitation.id } });
       return { revoked: true };
     });
