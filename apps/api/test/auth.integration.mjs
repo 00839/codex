@@ -40,6 +40,15 @@ try {
  assert.equal((await call('/tenants/members/remove',{userId:newMember.data.id},a.token,a.tenant)).status,201);
  assert.equal((await call('/tenants/summary',undefined,newToken,a.tenant)).status,403);
  assert.ok((await db.auditLog.findMany({where:{tenantId:a.tenant,action:{in:['INVITATION_ACCEPTED','MEMBER_ROLE_CHANGED','MEMBER_REMOVED']}}})).length>=3);
+ const creator={nickname:'达人样例',platformUserId:randomUUID(),followers:'9007199254740993'};
+ const createdCreator=await call('/tenants/creators',creator,a.token,a.tenant);
+ assert.equal(createdCreator.status,201);
+ assert.equal(createdCreator.data.followers,creator.followers);
+ assert.equal((await call('/tenants/creators',creator,a.token,a.tenant)).status,409);
+ assert.equal((await call('/tenants/creators',{...creator,followers:'9223372036854775808'},a.token,a.tenant)).status,400);
+ assert.equal((await call('/tenants/creators',undefined,b.token,b.tenant)).data.items.length,0);
+ assert.equal((await call('/tenants/creators',creator,b.token,a.tenant)).status,403);
+ assert.equal((await call('/tenants/creators',creator,b.token,b.tenant)).status,201);
  const keyword={term:'  美妆  ',category:'护肤'};
  const savedKeyword=await call('/tenants/keywords',keyword,a.token,a.tenant);
  assert.equal(savedKeyword.status,201);
