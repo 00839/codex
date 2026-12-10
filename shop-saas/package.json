@@ -1,0 +1,14 @@
+{
+  "name": "douyin-shop-saas",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "dev:web": "pnpm --filter @shop-saas/web dev",
+    "dev:api": "pnpm --filter @shop-saas/api start:dev",
+    "build:web": "pnpm --filter @shop-saas/web build",
+    "build:api": "pnpm --filter @shop-saas/api build",
+    "db:generate": "pnpm --filter @shop-saas/database prisma:generate"
+  },
+  "devDependencies": { "typescript": "^5.7.3" }
+}
