@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { PrismaClient } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 const db=new PrismaClient();
 const base='http://localhost:4000/api';
 async function call(path,body,token,tenant){const res=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(tenant?{'x-tenant-id':tenant}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:res.status,data:await res.json()};}
@@ -40,5 +40,23 @@ try {
  assert.equal((await call('/tenants/members/remove',{userId:newMember.data.id},a.token,a.tenant)).status,201);
  assert.equal((await call('/tenants/summary',undefined,newToken,a.tenant)).status,403);
  assert.ok((await db.auditLog.findMany({where:{tenantId:a.tenant,action:{in:['INVITATION_ACCEPTED','MEMBER_ROLE_CHANGED','MEMBER_REMOVED']}}})).length>=3);
+ assert.equal((await call('/platform/tenants')).status,401);
+ assert.equal((await call('/platform/tenants',undefined,a.token,a.tenant)).status,403);
+ const adminId=process.env.PLATFORM_ADMIN_USER_ID;
+ assert.ok(adminId);
+ const admin=await db.user.create({data:{id:adminId,email:randomUUID()+'@example.test',passwordHash:'fixture'}});
+ try {
+   const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+   const unsigned=encode({alg:'HS256',typ:'JWT'})+'.'+encode({sub:adminId,exp:Math.floor(Date.now()/1000)+60});
+   const adminToken=unsigned+'.'+createHmac('sha256',process.env.JWT_ACCESS_SECRET).update(unsigned).digest('base64url');
+   assert.equal((await call('/platform/tenants',undefined,adminToken)).status,403);
+   await db.user.update({where:{id:adminId},data:{emailVerifiedAt:new Date()}});
+   const overview=await call('/platform/tenants',undefined,adminToken);
+   assert.equal(overview.status,200);
+   assert.ok(overview.data.items.some(tenant=>tenant.id===a.tenant && tenant._count.members===1));
+   assert.ok(overview.data.items.some(tenant=>tenant.id===b.tenant));
+   assert.equal((await call('/platform/tenants?after=%2F',undefined,adminToken)).status,400);
+ } finally { await db.user.delete({where:{id:admin.id}}); }
+ console.log('Platform admin authorization checks passed');
  console.log('Authentication, invitation, role and tenant isolation checks passed');
 }finally{await db.$disconnect();}
