@@ -39,7 +39,7 @@ export class AuthController {
  @Get('me') async me(@Headers('authorization') authorization:string){const userId=await identity(authorization);return db.user.findUnique({where:{id:userId},select:{id:true,email:true,emailVerifiedAt:true,memberships:{select:{tenantId:true,role:true,tenant:{select:{name:true}}}}}});}
 }
 export async function identity(header:string){try{if(!header?.startsWith('Bearer '))throw new Error();const payload=await jwt().verifyAsync(header.slice(7),{algorithms:['HS256']});if(typeof payload.sub!=='string'||payload.purpose!==undefined)throw new Error();return payload.sub as string;}catch{throw new UnauthorizedException();}}
-async function membership(authorization:string,tenantId:string,roles:string[]){
+export async function membership(authorization:string,tenantId:string,roles:string[]){
  const userId=await identity(authorization);
  if(!tenantId)throw new BadRequestException('Tenant required');
  const member=await db.membership.findUnique({where:{tenantId_userId:{tenantId,userId}},include:{user:true}});
@@ -74,7 +74,7 @@ export class TenantController {
  }
  @Get('operations') async operations(@Headers('authorization') authorization:string,@Headers('x-tenant-id') tenantId:string){
  await membership(authorization,tenantId,['OWNER','ADMIN','MANAGER']);
- return db.workTask.findMany({where:{tenantId},take:50,orderBy:{createdAt:'desc'},select:{id:true,kind:true,status:true,createdAt:true}});
+ return db.workTask.findMany({where:{tenantId,NOT:{kind:{startsWith:'EMPLOYEE_'}}},take:50,orderBy:{createdAt:'desc'},select:{id:true,kind:true,status:true,createdAt:true}});
  }
- @Get('summary') async summary(@Headers('authorization') authorization:string,@Headers('x-tenant-id') tenantId:string){const userId=await identity(authorization);if(!tenantId)throw new BadRequestException('Tenant required');const member=await db.membership.findUnique({where:{tenantId_userId:{tenantId,userId}},include:{user:true}});if(!member)throw new ForbiddenException();if(!member.user.emailVerifiedAt)throw new ForbiddenException('Email verification required');const [creators,devices]=await Promise.all([db.creator.count({where:{tenantId}}),db.device.count({where:{tenantId}})]);return {role:member.role,creators,devices};}
+ @Get('summary') async summary(@Headers('authorization') authorization:string,@Headers('x-tenant-id') tenantId:string){const userId=await identity(authorization);if(!tenantId)throw new BadRequestException('Tenant required');const member=await db.membership.findUnique({where:{tenantId_userId:{tenantId,userId}},include:{user:true}});if(!member)throw new ForbiddenException();if(!member.user.emailVerifiedAt)throw new ForbiddenException('Email verification required');const [creators,devices]=await Promise.all([db.creator.count({where:{tenantId}}),db.device.count({where:{tenantId,platform:'windows'}})]);return {role:member.role,creators,devices};}
 }

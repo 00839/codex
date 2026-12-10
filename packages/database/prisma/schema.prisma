@@ -1,12 +1,10 @@
 generator client {
   provider = "prisma-client-js"
 }
-
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
-
 enum TenantRole {
   OWNER
   ADMIN
@@ -52,162 +50,181 @@ enum MessageStatus {
   FAILED
   CANCELLED
 }
-
 model Tenant {
-  id        String   @id @default(cuid())
+  id        String @id @default(cuid())
   name      String
-  slug      String   @unique
+  slug      String @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  members   Membership[]
-  devices   Device[]
-  keywords  Keyword[]
-  creators  Creator[]
-  scripts   Script[]
-  tasks     WorkTask[]
-  audits    AuditLog[]
+  members Membership[]
+  invitations TenantInvitation[]
+  shops Shop[]
+  devices Device[]
+  keywords Keyword[]
+  creators Creator[]
+  scripts Script[]
+  tasks WorkTask[]
+  audits AuditLog[]
 }
-
 model User {
-  id           String       @id @default(cuid())
-  email        String       @unique
+  id String @id @default(cuid())
+  email String @unique
   passwordHash String
-  name         String?
+  name String?
   emailVerifiedAt DateTime?
-  createdAt    DateTime     @default(now())
-  memberships  Membership[]
-  audits       AuditLog[]
+  createdAt DateTime @default(now())
+  memberships Membership[]
+  audits AuditLog[]
 }
-
 model Membership {
-  id        String     @id @default(cuid())
-  tenantId  String
-  userId    String
-  role      TenantRole @default(MEMBER)
-  createdAt DateTime   @default(now())
-  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id String @id @default(cuid())
+  tenantId String
+  userId String
+  role TenantRole @default(MEMBER)
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@unique([tenantId, userId])
   @@index([userId])
 }
-
+model TenantInvitation {
+  id String @id @default(cuid())
+  tenantId String
+  email String
+  role TenantRole
+  tokenHash String @unique
+  createdBy String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  acceptedAt DateTime?
+  revokedAt DateTime?
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@index([tenantId, email])
+  @@index([expiresAt])
+}
 model Device {
-  id           String       @id @default(cuid())
-  tenantId     String
-  name         String
-  platform     String       @default("windows")
-  status       DeviceStatus @default(PENDING)
-  lastSeenAt   DateTime?
+  id String @id @default(cuid())
+  tenantId String
+  name String
+  platform String @default("windows")
+  status DeviceStatus @default(PENDING)
+  lastSeenAt DateTime?
   credentialHash String?
-  createdAt    DateTime     @default(now())
-  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  tasks        WorkTask[]
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tasks WorkTask[]
   @@index([tenantId, status])
 }
-
 model Keyword {
-  id        String   @id @default(cuid())
-  tenantId  String
-  term      String
-  category  String?
-  enabled   Boolean  @default(true)
+  id String @id @default(cuid())
+  tenantId String
+  term String
+  category String?
+  enabled Boolean @default(true)
   createdAt DateTime @default(now())
-  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   @@unique([tenantId, term])
 }
-
 model Creator {
-  id             String        @id @default(cuid())
-  tenantId       String
-  platform       String        @default("douyin")
+  id String @id @default(cuid())
+  tenantId String
+  platform String @default("douyin")
   platformUserId String?
-  profileUrl     String?
-  nickname       String
-  followers      BigInt?
-  region         String?
-  category       String?
-  status         CreatorStatus @default(NEW)
-  sourceKeyword  String?
-  optedOutAt     DateTime?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  consents       MessageConsent[]
-  messages       MessageRecord[]
+  profileUrl String?
+  nickname String
+  followers BigInt?
+  region String?
+  category String?
+  status CreatorStatus @default(NEW)
+  sourceKeyword String?
+  optedOutAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  consents MessageConsent[]
+  messages MessageRecord[]
   @@unique([tenantId, platform, platformUserId])
   @@index([tenantId, status, createdAt])
 }
-
 model Script {
-  id        String       @id @default(cuid())
-  tenantId  String
-  title     String
-  body      String
-  category  String?
-  status    ScriptStatus @default(DRAFT)
-  version   Int          @default(1)
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
-  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  messages  MessageRecord[]
+  id String @id @default(cuid())
+  tenantId String
+  title String
+  body String
+  category String?
+  status ScriptStatus @default(DRAFT)
+  version Int @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  messages MessageRecord[]
   @@index([tenantId, status])
 }
-
 model MessageConsent {
-  id          String        @id @default(cuid())
-  creatorId   String
-  status      ConsentStatus @default(UNKNOWN)
-  scope       String
+  id String @id @default(cuid())
+  creatorId String
+  status ConsentStatus @default(UNKNOWN)
+  scope String
   evidenceRef String?
-  grantedAt   DateTime?
-  revokedAt   DateTime?
-  creator     Creator       @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  grantedAt DateTime?
+  revokedAt DateTime?
+  creator Creator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   @@index([creatorId, status])
 }
-
 model MessageRecord {
-  id          String        @id @default(cuid())
-  creatorId   String
-  scriptId    String?
-  status      MessageStatus @default(DRAFT)
-  body        String
-  approvedBy  String?
-  approvedAt  DateTime?
-  sentAt      DateTime?
+  id String @id @default(cuid())
+  creatorId String
+  scriptId String?
+  status MessageStatus @default(DRAFT)
+  body String
+  approvedBy String?
+  approvedAt DateTime?
+  sentAt DateTime?
   providerRef String?
-  createdAt   DateTime      @default(now())
-  creator     Creator       @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  script      Script?       @relation(fields: [scriptId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  creator Creator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  script Script? @relation(fields: [scriptId], references: [id], onDelete: SetNull)
   @@index([creatorId, status])
 }
-
 model WorkTask {
-  id          String     @id @default(cuid())
-  tenantId    String
-  deviceId    String?
-  kind        String
-  status      TaskStatus @default(QUEUED)
-  payload     Json
-  result      Json?
-  leaseUntil  DateTime?
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
-  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  device      Device?    @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  id String @id @default(cuid())
+  tenantId String
+  deviceId String?
+  kind String
+  status TaskStatus @default(QUEUED)
+  payload Json
+  result Json?
+  leaseUntil DateTime?
+  scheduledAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  device Device? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
   @@index([tenantId, status, createdAt])
   @@index([deviceId, status])
+  @@index([tenantId, status, scheduledAt])
+}
+model AuditLog {
+  id String @id @default(cuid())
+  tenantId String
+  userId String?
+  action String
+  entity String
+  entityId String?
+  metadata Json?
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  @@index([tenantId, createdAt])
 }
 
-model AuditLog {
-  id        String   @id @default(cuid())
-  tenantId  String
-  userId    String?
-  action    String
-  entity    String
-  entityId  String?
-  metadata  Json?
+model Shop {
+  id String @id @default(cuid())
+  tenantId String
+  name String
   createdAt DateTime @default(now())
-  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  @@index([tenantId, createdAt])
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, name])
+  @@index([tenantId, id])
 }
