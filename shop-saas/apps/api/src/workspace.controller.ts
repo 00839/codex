@@ -151,6 +151,20 @@ export class WorkspaceController {
     });
   }
 
+  @Get(":id/shops/:shopId/products")
+  products(@Req() req: Request, @Param("id") id: string, @Param("shopId") shopId: string) {
+    return this.scoped(req, id, allRoles, async tx => {
+      const shop = await tx.shop.findUnique({ where: { tenantId_id: { tenantId: id, id: shopId } } });
+      if (!shop) throw new NotFoundException("找不到店铺");
+      return tx.product.findMany({
+        where: { tenantId: id, shopId },
+        select: { externalId: true, title: true, status: true, browserSnapshot: true },
+        orderBy: { externalId: "desc" },
+        take: 100,
+      });
+    });
+  }
+
   @Post(":id/shops/:shopId/products/import")
   importProducts(@Req() req: Request, @Param("id") id: string, @Param("shopId") shopId: string, @Body() body: unknown) {
     return this.scoped(req, id, operators, async tx => {

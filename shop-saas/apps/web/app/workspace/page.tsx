@@ -6,6 +6,12 @@ import styles from "./workspace.module.css";
 
 type Membership = { tenant: { id: string; name: string }; role: string };
 type Account = { email: string; memberships: Membership[] };
+type Product = {
+  externalId: string;
+  title: string;
+  status: string;
+  browserSnapshot: { priceCny: { min: string; max: string }; inventory: number; sales: number } | null;
+};
 type Workspace = {
   role: string;
   shops: { id: string; name: string; status: string; _count: { products: number }; sessions: { expiresAt: string }[] }[];
@@ -41,6 +47,8 @@ export default function WorkspacePage() {
   const [tenant, setTenant] = useState("");
   const [space, setSpace] = useState<Workspace>();
   const [shopId, setShopId] = useState("");
+  const [productList, setProductList] = useState<{ shopId: string; rows: Product[] }>();
+  const [productError, setProductError] = useState("");
   const [mode, setMode] = useState<"login" | "register" | "verify">("login");
   const [codes, setCodes] = useState({ verify: "", invite: "", tenant: "" });
   const [notice, setNotice] = useState("");
@@ -89,10 +97,35 @@ export default function WorkspacePage() {
   }
 
   const path = "workspaces/" + encodeURIComponent(tenant);
-  const selected = space?.shops.find(shop => shop.id === shopId);
-  const shopPath = path + "/shops/" + encodeURIComponent(shopId);
+  const selected = space?.shops.find(shop => shop.id === shopId) ?? space?.shops[0];
+  const selectedId = selected?.id ?? "";
+  const shopPath = path + "/shops/" + encodeURIComponent(selectedId);
   const manage = ["OWNER", "ADMIN"].includes(space?.role ?? "");
   const sync = manage || space?.role === "OPERATOR";
+
+  useEffect(() => {
+    if (!selectedId) return;
+    let current = true;
+    setProductError("");
+    api<Product[]>(shopPath + "/products")
+      .then(rows => { if (current) setProductList({ shopId: selectedId, rows }); })
+      .catch(error => {
+        if (current) {
+          setProductList(undefined);
+          setProductError(error.message);
+        }
+      });
+    return () => { current = false; };
+  }, [selectedId, shopPath, space]);
+
+  const ready = Boolean(space);
+  useEffect(() => {
+    if (!ready) return;
+    const section = window.location.hash.slice(1);
+    if (["shops", "products", "team", "sync"].includes(section)) {
+      document.getElementById(section)?.scrollIntoView();
+    }
+  }, [ready]);
 
   return <main className={styles.shell}>
     <header className={styles.header}>
@@ -174,12 +207,11 @@ export default function WorkspacePage() {
       </section>
       {space && <>
         <section className={styles.card}>
-          <h2>店铺管理</h2>
-          {space.shops.length ? <label>店铺<select value={shopId} disabled={pending} onChange={event => {
+          <h2 id="shops">店铺管理</h2>
+          {space.shops.length ? <label>店铺<select value={selectedId} disabled={pending} onChange={event => {
             setLaunch(undefined);
             setShopId(event.target.value);
           }}>
-            <option value="">选择店铺</option>
             {space.shops.map(shop => <option key={shop.id} value={shop.id}>{shop.name} · {labels[shop.status]}</option>)}
           </select></label> : <p>暂无店铺</p>}
           {manage && <form onSubmit={event => submit(event, async data => {
@@ -210,7 +242,7 @@ export default function WorkspacePage() {
           {selected && manage && <div className={styles.actions}>
             <button disabled={pending} onClick={() => void run(async () => {
               const session = await api<{ launchUrl: string; expiresAt: string }>(shopPath + "/browser", {});
-              setLaunch({ url: session.launchUrl, expiresAt: session.expiresAt, shopId });
+              setLaunch({ url: session.launchUrl, expiresAt: session.expiresAt, shopId: selectedId });
               setSpace(await api<Workspace>(path));
             })}>{selected.sessions.length ? "获取会话链接" : "创建浏览器授权会话"}</button>
             <button disabled={pending} onClick={() => void run(async () => {
@@ -218,12 +250,34 @@ export default function WorkspacePage() {
               setLaunch(undefined);
               setSpace(await api<Workspace>(path));
             })}>解除会话</button>
-            {launch?.shopId === shopId && <a href={launch.url} target="_blank" rel="noopener noreferrer">
+            {launch?.shopId === selectedId && <a href={launch.url} target="_blank" rel="noopener noreferrer">
               打开授权窗口（{new Date(launch.expiresAt).toLocaleTimeString()} 到期）</a>}
           </div>}
         </section>
+        <section className={styles.card}>
+          <h2 id="products">商品与库存</h2>
+          {!selected && <p>请先添加店铺。</p>}
+          {selected && <p>{selected.name} · 已入库 {selected._count.products} 件</p>}
+          {selected && productError && <p role="status">{productError}</p>}
+          {selected && !productError && productList?.shopId !== selectedId && <p>正在读取商品…</p>}
+          {selected && productList?.shopId === selectedId && productList.rows.length > 0 && <>
+            {productList.rows.length < selected._count.products && <p>显示当前店铺最近的 {productList.rows.length} 条商品记录。</p>}
+            <div className={styles.productTable}><table>
+              <thead><tr><th>商品</th><th>商品 ID</th><th>状态</th><th>价格（元）</th><th>总库存</th><th>总销量</th></tr></thead>
+              <tbody>{productList.rows.map(product => {
+                const details = product.browserSnapshot;
+                const price = details?.priceCny;
+                return <tr key={product.externalId}>
+                  <td>{product.title}</td><td>{product.externalId}</td><td>{product.status}</td>
+                  <td>{price ? (price.min === price.max ? price.min : price.min + "–" + price.max) : "—"}</td>
+                  <td>{details?.inventory ?? "—"}</td><td>{details?.sales ?? "—"}</td>
+                </tr>;
+              })}</tbody>
+            </table></div>
+          </>}
+        </section>
         {manage && <section className={styles.card}>
-          <h2>员工与角色</h2>
+          <h2 id="team">员工与角色</h2>
           <ul>{space.members.map(member => <li key={member.user.email}>{member.user.email} · {labels[member.role]}</li>)}</ul>
           <form onSubmit={event => submit(event, async data => {
             const result = await api<{ message: string }>(path + "/invitations", { email: data.get("email"), role: data.get("role") });

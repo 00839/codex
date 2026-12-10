@@ -4,17 +4,25 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   LayoutDashboard, Store, Package, ShoppingCart, RotateCcw, Warehouse,
-  Wallet, Truck, Users, BrainCircuit, RefreshCw, Settings, Search, Bell,
-  CircleHelp, CalendarDays, ChevronDown, ArrowUpRight, MoreHorizontal,
+  Wallet, Truck, Users, BrainCircuit, RefreshCw, Settings, Search,
+  CalendarDays, ChevronDown, ArrowUpRight,
   CheckCircle2, Clock3, AlertCircle, Sparkles, Menu
 } from "lucide-react";
 
 const nav = [
   { title: "经营中心", items: [["经营驾驶舱", LayoutDashboard], ["店铺管理", Store], ["经营分析", ArrowUpRight]] },
   { title: "商品与交易", items: [["商品管理", Package], ["订单管理", ShoppingCart], ["售后管理", RotateCcw], ["库存管理", Warehouse]] },
-  { title: "运营管理", items: [["财务利润", Wallet], ["采购供应链", Truck], ["团队绩效", Users], ["AI 智能分析", BrainCircuit]] },
+  { title: "运营管理", items: [["财务利润", Wallet], ["采购供应链", Truck], ["员工与角色", Users], ["AI 智能分析", BrainCircuit]] },
   { title: "系统中心", items: [["数据同步中心", RefreshCw], ["系统设置", Settings]] }
 ] as const;
+
+const workspaceLinks: Record<string, string> = {
+  店铺管理: "/workspace#shops",
+  商品管理: "/workspace#products",
+  库存管理: "/workspace#products",
+  数据同步中心: "/workspace#sync",
+  员工与角色: "/workspace#team",
+};
 
 const stats = [
   { label: "今日支付金额", value: "¥28,650.80", delta: "+12.8%", tone: "green", icon: Wallet },
@@ -40,32 +48,44 @@ function Sparkline({ color = "#16b981" }: { color?: string }) {
 }
 
 export default function Home() {
-  const [active, setActive] = useState("经营驾驶舱");
+  const [unavailable, setUnavailable] = useState("");
   const [range, setRange] = useState("近30日");
   const [menuOpen, setMenuOpen] = useState(false);
   return <div className="shell">
     <aside className={menuOpen ? "sidebar open" : "sidebar"}>
       <div className="brand"><div className="brand-mark">W</div><div><b>ShopBuddy</b><small>抖店全链路工作台</small></div></div>
       <div className="tenant"><Store size={16}/> 演示商家空间 <ChevronDown size={14}/></div>
-      <nav>{nav.map(group => <section key={group.title}><p className="nav-heading">{group.title}</p>{group.items.map(([label, Icon]) => <button key={label} onClick={() => {setActive(label);setMenuOpen(false)}} className={active === label ? "nav-item selected" : "nav-item"}><Icon size={17}/><span>{label}</span></button>)}</section>)}</nav>
-      <div className="sidebar-bottom"><div className="user-avatar">演</div><div><b>演示账号</b><small>免费体验空间</small></div><button className="logout">退出</button></div>
+      <nav>{nav.map(group => <section key={group.title}>
+        <p className="nav-heading">{group.title}</p>
+        {group.items.map(([label, Icon]) => {
+          const href = workspaceLinks[label];
+          if (href) return <Link key={label} href={href} className="nav-item"><Icon size={17}/><span>{label}</span></Link>;
+          if (label === "经营驾驶舱") return <Link key={label} href="/demo" className="nav-item selected" aria-current="page"><Icon size={17}/><span>{label}</span></Link>;
+          return <button key={label} className="nav-item" onClick={() => {
+            setUnavailable(label);
+            setMenuOpen(false);
+          }}><Icon size={17}/><span>{label} · 待接入</span></button>;
+        })}
+      </section>)}</nav>
+      <div className="sidebar-bottom"><div className="user-avatar">演</div><div><b>演示账号</b><small>免费体验空间</small></div><Link className="logout" href="/workspace">工作空间</Link></div>
     </aside>
     <main className="main">
       <header className="topbar">
         <button className="mobile-menu" onClick={() => setMenuOpen(!menuOpen)}><Menu/></button>
-        <div className="search"><Search size={17}/><input placeholder="搜索商品、订单、店铺、客户..." /></div>
-        <div className="top-actions"><button aria-label="通知"><Bell/><i>3</i></button><button aria-label="帮助"><CircleHelp/></button><div className="profile">演</div></div>
+        <Link href="/workspace#products" className="search"><Search size={17}/>查看已导入商品</Link>
+        <div className="top-actions"><div className="profile">演</div></div>
       </header>
       <div className="content">
         <div className="page-heading"><div><div className="eyebrow">SHOP OPERATIONS · WORKSPACE</div><h1>抖店全链路运营工作台</h1><p>经营数据 · 商品交易 · 库存协同 · 团队增长</p></div><div className="range"><CalendarDays size={17}/><select value={range} onChange={e=>setRange(e.target.value)}><option>近7日</option><option>近30日</option><option>本月</option></select><ChevronDown size={15}/></div></div>
         <div className="demo-banner"><span><AlertCircle size={16}/> 当前为演示工作空间，所有数据均为模拟数据，尚未连接真实抖店。</span><Link href="/workspace" className="demo-dot">进入商家工作空间</Link></div>
+        {unavailable && <p role="status" className="demo-banner">{unavailable}尚未接入。</p>}
         <div className="stat-grid">{stats.map((s) => <article className="stat-card" key={s.label}><div className="stat-top"><span>{s.label}</span><span className={"stat-icon "+s.tone}><s.icon size={18}/></span></div><strong>{s.value}</strong><div className="stat-bottom"><span>{s.delta}</span><Sparkline color={s.tone==="orange"?"#f59e0b":s.tone==="blue"?"#3b82f6":s.tone==="purple"?"#8b5cf6":"#10b981"}/></div></article>)}</div>
         <div className="grid-two">
-          <section className="panel"><div className="panel-head"><div><h2>订单全流程</h2><p>各状态订单分布 · 示例统计</p></div><button className="more"><MoreHorizontal/></button></div><div className="stage-grid">{stages.map(([name,num,tone],i)=><div className={"stage "+tone} key={name}><span className="stage-index">{i+1}</span><b>{name}</b><strong>{num}</strong><small>笔订单</small></div>)}</div></section>
+          <section className="panel"><div className="panel-head"><div><h2>订单全流程</h2><p>各状态订单分布 · 示例统计</p></div></div><div className="stage-grid">{stages.map(([name,num,tone],i)=><div className={"stage "+tone} key={name}><span className="stage-index">{i+1}</span><b>{name}</b><strong>{num}</strong><small>笔订单</small></div>)}</div></section>
           <section className="panel"><div className="panel-head"><div><h2>店铺经营概览</h2><p>核心指标趋势 · 示例统计</p></div><span className="pill">近30日</span></div><div className="chart-wrap"><div className="chart-y"><span>30k</span><span>20k</span><span>10k</span><span>0</span></div><div className="chart"><div className="chart-grid"><i/><i/><i/><i/></div><svg viewBox="0 0 500 160" preserveAspectRatio="none"><defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#10b981" stopOpacity=".22"/><stop offset="1" stopColor="#10b981" stopOpacity="0"/></linearGradient></defs><path d="M0 130 C45 125 55 115 95 118 S145 95 190 105 S245 72 285 82 S345 57 380 63 S440 28 500 20 L500 160 L0 160Z" fill="url(#fill)"/><path d="M0 130 C45 125 55 115 95 118 S145 95 190 105 S245 72 285 82 S345 57 380 63 S440 28 500 20" fill="none" stroke="#10b981" strokeWidth="3"/></svg></div></div><div className="chart-labels"><span>12.01</span><span>12.07</span><span>12.14</span><span>12.21</span><span>12.30</span></div></section>
         </div>
         <div className="grid-two lower">
-          <section className="panel"><div className="panel-head"><div><h2>热销商品排行榜</h2><p>按模拟支付金额排序</p></div><button className="text-button">查看全部 <ArrowUpRight size={14}/></button></div><div className="table-wrap"><table><thead><tr><th>#</th><th>商品名称</th><th>支付金额</th><th>销量</th><th>转化率</th></tr></thead><tbody>{hot.map((r,i)=><tr key={r[0]}><td><span className={"rank r"+i}>{i+1}</span></td><td><b>{r[0]}</b></td><td>{r[1]}</td><td>{r[2]}</td><td>{r[3]}</td></tr>)}</tbody></table></div></section>
+          <section className="panel"><div className="panel-head"><div><h2>热销商品排行榜</h2><p>按模拟支付金额排序</p></div><Link className="text-button" href="/workspace#products">查看已导入商品 <ArrowUpRight size={14}/></Link></div><div className="table-wrap"><table><thead><tr><th>#</th><th>商品名称</th><th>支付金额</th><th>销量</th><th>转化率</th></tr></thead><tbody>{hot.map((r,i)=><tr key={r[0]}><td><span className={"rank r"+i}>{i+1}</span></td><td><b>{r[0]}</b></td><td>{r[1]}</td><td>{r[2]}</td><td>{r[3]}</td></tr>)}</tbody></table></div></section>
           <section className="panel assistant"><div className="panel-head"><div><h2><Sparkles size={18}/> AI 经营助手</h2><p>基于经营数据生成分析建议</p></div><span className="pill">预览功能</span></div><div className="ai-card"><div className="ai-icon"><BrainCircuit/></div><div><b>让经营决策更简单</b><p>接入真实店铺数据后，可在此生成商品、订单与库存分析建议。</p></div></div><div className="prompt-row"><input placeholder="输入你想分析的问题..." disabled/><button disabled>生成分析</button></div></section>
         </div>
         <div className="grid-three">
