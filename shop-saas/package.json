@@ -8,7 +8,10 @@
     "dev:api": "pnpm --filter @shop-saas/api start:dev",
     "build:web": "pnpm --filter @shop-saas/web build",
     "build:api": "pnpm --filter @shop-saas/api build",
-    "db:generate": "pnpm --filter @shop-saas/database prisma:generate"
+    "db:generate": "pnpm --filter @shop-saas/database prisma:generate",
+    "browser:import": "pnpm --filter @shop-saas/browser-worker exec tsx src/local-import.ts"
   },
-  "devDependencies": { "typescript": "^5.7.3" }
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
 }

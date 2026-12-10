@@ -1,5 +1,5 @@
 import {
-  Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Req,
+  BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Req,
 } from "@nestjs/common";
 import { MemberRole, Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
@@ -7,6 +7,7 @@ import type { Request } from "express";
 import { currentUser, setActor } from "./auth.controller";
 import { browserProvider } from "./browser-provider";
 import { Database } from "./database";
+import { localOwnerEmail } from "./local-workspace";
 import { parseProductImport } from "./product-import";
 import { digest, email, sendLink, text, token } from "./security";
 
@@ -167,21 +168,47 @@ export class WorkspaceController {
 
   @Post(":id/shops/:shopId/products/import")
   importProducts(@Req() req: Request, @Param("id") id: string, @Param("shopId") shopId: string, @Body() body: unknown) {
+    return this.scoped(req, id, operators, tx => this.saveProducts(tx, id, shopId, body, "MANUAL"));
+  }
+
+  @Post(":id/shops/:shopId/products/browser-import")
+  importBrowserProducts(
+    @Req() req: Request, @Param("id") id: string, @Param("shopId") shopId: string,
+    @Body() body: { manifest?: unknown; failed?: unknown },
+  ) {
+    if (!localOwnerEmail) throw new NotFoundException();
     return this.scoped(req, id, operators, async tx => {
-      const products = parseProductImport(body);
-      await lockShop(tx, id, shopId);
-      for (const product of products) {
-        await tx.product.upsert({
-          where: { shopId_externalId: { shopId, externalId: product.externalId } },
-          create: { ...product, shopId, tenantId: id },
-          update: { title: product.title, status: product.status, browserSnapshot: product.browserSnapshot },
-        });
+      if (body?.failed === true && body.manifest === undefined) {
+        await lockShop(tx, id, shopId);
+        await tx.syncTask.create({ data: {
+          tenantId: id, shopId, entityType: "PRODUCT", source: "BROWSER", status: "FAILED",
+          error: "浏览器采集或入库失败，请查看本机执行日志",
+        } });
+        return { imported: 0 };
       }
-      await tx.syncTask.create({ data: {
-        tenantId: id, shopId, entityType: "PRODUCT", source: "MANUAL", status: "SUCCEEDED",
-      } });
-      return { imported: products.length };
+      if (body?.failed !== undefined) throw new BadRequestException("导入请求格式无效");
+      return this.saveProducts(tx, id, shopId, body?.manifest, "BROWSER");
     });
+  }
+
+  private async saveProducts(
+    tx: Prisma.TransactionClient, tenantId: string, shopId: string, body: unknown,
+    source: "MANUAL" | "BROWSER",
+  ) {
+    const products = parseProductImport(body);
+    const shop = await lockShop(tx, tenantId, shopId);
+    if (source === "BROWSER" && shop.status === "REVOKED") throw new ForbiddenException("店铺已解除");
+    for (const product of products) {
+      await tx.product.upsert({
+        where: { shopId_externalId: { shopId, externalId: product.externalId } },
+        create: { ...product, shopId, tenantId },
+        update: { title: product.title, status: product.status, browserSnapshot: product.browserSnapshot },
+      });
+    }
+    await tx.syncTask.create({ data: {
+      tenantId, shopId, entityType: "PRODUCT", source, status: "SUCCEEDED",
+    } });
+    return { imported: products.length };
   }
 
   @Post(":id/shops/:shopId/sync")

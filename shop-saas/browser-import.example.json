@@ -1,0 +1,20 @@
+{
+  "tenantId": "local-merchant",
+  "shopId": "local-shop",
+  "expectedShop": "替换为浏览器中显示的店铺名称",
+  "productUrl": "https://fxg.jinritemai.com/替换为商品列表实际路径",
+  "profileDir": ".browser-profile",
+  "intervalMinutes": 30,
+  "selectors": {
+    "shop": "#shop-name",
+    "filter": "[aria-selected='true']",
+    "total": ".pagination-total",
+    "rows": "tbody tr",
+    "information": "td:nth-child(1)",
+    "price": "td:nth-child(2)",
+    "inventory": "td:nth-child(3)",
+    "sales": "td:nth-child(4)",
+    "quality": "td:nth-child(5)",
+    "listing": "td:nth-child(6)"
+  }
+}
