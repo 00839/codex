@@ -40,6 +40,17 @@ try {
  assert.equal((await call('/tenants/members/remove',{userId:newMember.data.id},a.token,a.tenant)).status,201);
  assert.equal((await call('/tenants/summary',undefined,newToken,a.tenant)).status,403);
  assert.ok((await db.auditLog.findMany({where:{tenantId:a.tenant,action:{in:['INVITATION_ACCEPTED','MEMBER_ROLE_CHANGED','MEMBER_REMOVED']}}})).length>=3);
+ const keyword={term:'  美妆  ',category:'护肤'};
+ const savedKeyword=await call('/tenants/keywords',keyword,a.token,a.tenant);
+ assert.equal(savedKeyword.status,201);
+ assert.equal(savedKeyword.data.term,'美妆');
+ const disabledKeyword=await call('/tenants/keywords',{term:'美妆',enabled:false},a.token,a.tenant);
+ assert.equal(disabledKeyword.data.id,savedKeyword.data.id);
+ assert.equal(disabledKeyword.data.category,'护肤');
+ assert.equal(disabledKeyword.data.enabled,false);
+ assert.equal((await call('/tenants/keywords',undefined,b.token,b.tenant)).data.items.length,0);
+ assert.equal((await call('/tenants/keywords',keyword,b.token,a.tenant)).status,403);
+ assert.equal((await call('/tenants/keywords',keyword,newToken,a.tenant)).status,403);
  const shopName='Primary shop '+randomUUID();
  assert.equal((await call('/tenants/shops',{name:'  '},a.token,a.tenant)).status,400);
  assert.equal((await call('/tenants/shops',{name:shopName},a.token,a.tenant)).status,201);
