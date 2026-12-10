@@ -40,6 +40,15 @@ try {
  assert.equal((await call('/tenants/members/remove',{userId:newMember.data.id},a.token,a.tenant)).status,201);
  assert.equal((await call('/tenants/summary',undefined,newToken,a.tenant)).status,403);
  assert.ok((await db.auditLog.findMany({where:{tenantId:a.tenant,action:{in:['INVITATION_ACCEPTED','MEMBER_ROLE_CHANGED','MEMBER_REMOVED']}}})).length>=3);
+ const shopName='Primary shop '+randomUUID();
+ assert.equal((await call('/tenants/shops',{name:'  '},a.token,a.tenant)).status,400);
+ assert.equal((await call('/tenants/shops',{name:shopName},a.token,a.tenant)).status,201);
+ assert.equal((await call('/tenants/shops',{name:'Second shop'},a.token,a.tenant)).status,201);
+ assert.equal((await call('/tenants/shops',{name:shopName},a.token,a.tenant)).status,409);
+ assert.equal((await call('/tenants/shops',undefined,a.token,a.tenant)).data.length,2);
+ assert.equal((await call('/tenants/shops',undefined,b.token,b.tenant)).data.length,0);
+ assert.equal((await call('/tenants/shops',undefined,b.token,a.tenant)).status,403);
+ assert.equal((await call('/tenants/shops',{name:'Other shop'},b.token,a.tenant)).status,403);
  assert.equal((await call('/platform/tenants')).status,401);
  assert.equal((await call('/platform/tenants',undefined,a.token,a.tenant)).status,403);
  const adminId=process.env.PLATFORM_ADMIN_USER_ID;

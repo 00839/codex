@@ -39,7 +39,7 @@ export class AuthController {
  @Get('me') async me(@Headers('authorization') authorization:string){const userId=await identity(authorization);return db.user.findUnique({where:{id:userId},select:{id:true,email:true,emailVerifiedAt:true,memberships:{select:{tenantId:true,role:true,tenant:{select:{name:true}}}}}});}
 }
 export async function identity(header:string){try{if(!header?.startsWith('Bearer '))throw new Error();const payload=await jwt().verifyAsync(header.slice(7),{algorithms:['HS256']});if(typeof payload.sub!=='string'||payload.purpose!==undefined)throw new Error();return payload.sub as string;}catch{throw new UnauthorizedException();}}
-async function membership(authorization:string,tenantId:string,roles:string[]){
+export async function membership(authorization:string,tenantId:string,roles:string[]){
  const userId=await identity(authorization);
  if(!tenantId)throw new BadRequestException('Tenant required');
  const member=await db.membership.findUnique({where:{tenantId_userId:{tenantId,userId}},include:{user:true}});

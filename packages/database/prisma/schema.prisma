@@ -58,6 +58,7 @@ model Tenant {
   updatedAt DateTime @updatedAt
   members Membership[]
   invitations TenantInvitation[]
+  shops Shop[]
   devices Device[]
   keywords Keyword[]
   creators Creator[]
@@ -213,4 +214,15 @@ model AuditLog {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
   @@index([tenantId, createdAt])
+}
+
+model Shop {
+  id String @id @default(cuid())
+  tenantId String
+  name String
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, name])
+  @@index([tenantId, id])
 }
